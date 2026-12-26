@@ -124,12 +124,22 @@
 
   // ---------- item cards + modal ----------
   var modalItem = null, modalQty = 1;
+  function mediaOf(item) {
+    if (item.media && item.media.length) return item.media;
+    var m = [];
+    if (item.photo_url) m.push({ t: 'img', u: item.photo_url });
+    if (item.video_url) m.push({ t: 'vid', u: item.video_url });
+    return m;
+  }
   function card(item) {
     var tags = '';
     if (item.sold_out) tags = '<span class="tag sold">SOLD OUT</span>';
     else if (item.is_new) tags = '<span class="tag">NEW DROP</span>';
-    var video = item.video_url ? '<span class="tag video">🎬 Video</span>' : '';
-    var photo = item.photo_url ? '<img src="' + esc(item.photo_url) + '" alt="">' : '<div class="no-photo">📦</div>';
+    var media = mediaOf(item);
+    var video = media.some(function (m) { return m.t === 'vid'; }) ? '<span class="tag video">🎬 Video</span>' : '';
+    var firstImg = media.filter(function (m) { return m.t === 'img'; })[0];
+    var cover = item.photo_url || (firstImg ? firstImg.u : '');
+    var photo = cover ? '<img src="' + esc(cover) + '" alt="">' : '<div class="no-photo">📦</div>';
     return '<div class="card" data-item="' + item.id + '">' + tags + video + photo +
       '<div class="card-body"><div class="card-name">' + esc(item.name) + '</div>' +
       (item.price ? '<div class="card-price">' + esc(item.price) + '</div>' : '') + '</div></div>';
@@ -138,14 +148,19 @@
     modalItem = item; modalQty = 1;
     document.getElementById('qty').textContent = '1';
     document.getElementById('modal-status').textContent = '';
-    var slides = '';
-    if (item.photo_url) slides += '<div class="mslide"><img src="' + esc(item.photo_url) + '" alt=""></div>';
-    if (item.video_url) slides += '<div class="mslide"><video src="' + esc(item.video_url) + '" controls playsinline preload="metadata"></video></div>';
+    var media = mediaOf(item);
+    var slides = media.map(function (m) {
+      return m.t === 'vid'
+        ? '<div class="mslide"><video src="' + esc(m.u) + '" controls playsinline preload="metadata"></video></div>'
+        : '<div class="mslide"><img src="' + esc(m.u) + '" alt=""></div>';
+    }).join('');
     if (!slides) slides = '<div class="mslide"><div class="no-photo big">📦</div></div>';
-    var mediaCount = (item.photo_url ? 1 : 0) + (item.video_url ? 1 : 0);
+    var mediaCount = media.length;
+    var dots = '';
+    for (var di = 0; di < mediaCount; di++) dots += '<span class="mdot' + (di === 0 ? ' on' : '') + '"></span>';
     document.getElementById('modal-media').innerHTML =
       '<div class="mtrack" id="mtrack">' + slides + '</div>' +
-      (mediaCount > 1 ? '<div class="mdots" id="mdots"><span class="mdot on"></span><span class="mdot"></span></div><div class="mhint">&#8249; swipe &#8250;</div>' : '');
+      (mediaCount > 1 ? '<div class="mdots" id="mdots">' + dots + '</div><div class="mhint">&#8249; swipe &#8250;</div>' : '');
     if (mediaCount > 1) {
       var track = document.getElementById('mtrack');
       track.addEventListener('scroll', function () {

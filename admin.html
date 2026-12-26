@@ -38,14 +38,13 @@
       <textarea id="item-details" placeholder="Size, flavor, notes..."></textarea>
       <label>Category</label>
       <select id="item-category"></select>
-      <label>Photo (optional — pick from your phone)</label>
-      <input id="item-photo" type="file" accept="image/*">
-      <div id="photo-current"></div>
-      <label>Video (optional — pick from your phone)</label>
-      <input id="item-video-file" type="file" accept="video/*">
-      <label>…or paste a video link instead (direct .mp4 link)</label>
+      <label>Photos (optional — pick one or more from your phone)</label>
+      <input id="item-photo" type="file" accept="image/*" multiple>
+      <label>Videos (optional — pick one or more from your phone)</label>
+      <input id="item-video-file" type="file" accept="video/*" multiple>
+      <label>…or add a video by link instead (direct .mp4 link)</label>
       <input id="item-video" placeholder="https://.../video.mp4">
-      <div id="video-current"></div>
+      <div id="media-current"></div>
       <div class="checks">
         <label><input type="checkbox" id="item-new"> New drop</label>
         <label><input type="checkbox" id="item-trending"> Trending</label>

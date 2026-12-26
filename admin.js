@@ -86,6 +86,36 @@
       }).join('') || '<p class="note">No items yet — add your first one above.</p>';
     });
   }
+  var editMedia = [];
+  function mediaOf(it) {
+    if (it && it.media && it.media.length) return it.media.slice();
+    var m = [];
+    if (it && it.photo_url) m.push({ t: 'img', u: it.photo_url });
+    if (it && it.video_url) m.push({ t: 'vid', u: it.video_url });
+    return m;
+  }
+  function renderMedia() {
+    var el = document.getElementById('media-current');
+    if (!editMedia.length) {
+      el.innerHTML = '<p class="note" style="margin:8px 0 2px">No photos or videos on this item yet — pick files above to add.</p>';
+      return;
+    }
+    el.innerHTML = '<p class="note" style="margin:8px 0 4px">On this item now (' + editMedia.length + ') — tap ✕ to remove one:</p>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap">' + editMedia.map(function (m, i) {
+        var thumb = m.t === 'vid'
+          ? '<span style="display:flex;align-items:center;justify-content:center;width:64px;height:64px;background:#222;border-radius:10px;font-size:24px">🎬</span>'
+          : '<img src="' + esc(m.u) + '" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:10px;display:block">';
+        return '<span style="position:relative;display:inline-block">' + thumb +
+          '<button type="button" data-rm-media="' + i + '" style="position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;border:none;background:#e5484d;color:#fff;font-weight:700;line-height:1;cursor:pointer">✕</button></span>';
+      }).join('') + '</div>';
+  }
+  document.getElementById('media-current').addEventListener('click', function (e) {
+    var rm = e.target.getAttribute('data-rm-media');
+    if (rm === null || rm === undefined) return;
+    editMedia.splice(parseInt(rm, 10), 1);
+    renderMedia();
+  });
+  renderMedia();
   function clearItemForm() {
     ['item-id', 'item-name', 'item-price', 'item-details', 'item-photo', 'item-video', 'item-video-file'].forEach(function (id) {
       document.getElementById(id).value = '';
@@ -93,8 +123,8 @@
     ['item-new', 'item-trending', 'item-favorite', 'item-sold'].forEach(function (id) {
       document.getElementById(id).checked = false;
     });
-    document.getElementById('photo-current').innerHTML = '';
-    document.getElementById('video-current').innerHTML = '';
+    editMedia = [];
+    renderMedia();
   }
   document.getElementById('item-clear').addEventListener('click', clearItemForm);
   var itemSaving = false;
@@ -110,7 +140,6 @@
       name: document.getElementById('item-name').value.trim(),
       price: document.getElementById('item-price').value.trim(),
       details: document.getElementById('item-details').value.trim(),
-      video_url: document.getElementById('item-video').value.trim(),
       category_id: document.getElementById('item-category').value || null,
       is_new: document.getElementById('item-new').checked,
       is_trending: document.getElementById('item-trending').checked,
@@ -118,8 +147,9 @@
       sold_out: document.getElementById('item-sold').checked
     };
     if (!row.name) { isay('Give the item a name first.'); return; }
-    var file = document.getElementById('item-photo').files[0];
-    var vfile = document.getElementById('item-video-file').files[0];
+    var photoFiles = Array.prototype.slice.call(document.getElementById('item-photo').files);
+    var videoFiles = Array.prototype.slice.call(document.getElementById('item-video-file').files);
+    var link = document.getElementById('item-video').value.trim();
     var btn = document.getElementById('item-save');
     itemSaving = true;
     btn.disabled = true;
@@ -131,34 +161,37 @@
       isay(msg);
       if (ok) { clearItemForm(); loadItems(); }
     }
-    function save(photoUrl, videoUrl) {
-      if (photoUrl) row.photo_url = photoUrl;
-      if (videoUrl) row.video_url = videoUrl;
+    var queue = [];
+    photoFiles.forEach(function (f) { queue.push({ f: f, t: 'img' }); });
+    videoFiles.forEach(function (f) { queue.push({ f: f, t: 'vid' }); });
+    var added = [];
+    function saveAll() {
+      var media = editMedia.concat(added);
+      if (link && !media.some(function (m) { return m.u === link; })) media.push({ t: 'vid', u: link });
+      row.media = media;
+      var firstImg = media.filter(function (m) { return m.t === 'img'; })[0];
+      var firstVid = media.filter(function (m) { return m.t === 'vid'; })[0];
+      row.photo_url = firstImg ? firstImg.u : '';
+      row.video_url = firstVid ? firstVid.u : '';
       stage('Saving "' + row.name + '"…');
       var q = id ? db.from('items').update(row).eq('id', id) : db.from('items').insert(row);
       q.then(function (r) {
         if (r.error) finish(false, 'Save failed: ' + r.error.message + ' — your form is still filled, fix and tap SAVE ITEM again.');
-        else finish(true, 'Saved ✅ "' + row.name + '" is live. Form is clear — add the next one.');
+        else finish(true, 'Saved ✅ "' + row.name + '" is live with ' + media.length + ' photo/video. Form is clear — add the next one.');
       });
     }
-    function afterPhoto(photoUrl) {
-      if (vfile) {
-        stage('Uploading video… a big file can take a minute — keep this page open.');
-        var vpath = 'videos/' + Date.now() + '-' + vfile.name.replace(/[^\w.\-]/g, '_');
-        db.storage.from('item-photos').upload(vpath, vfile).then(function (r) {
-          if (r.error) { finish(false, 'Video upload failed: ' + r.error.message + ' — nothing was saved. Try a shorter clip.'); return; }
-          save(photoUrl, db.storage.from('item-photos').getPublicUrl(vpath).data.publicUrl);
-        });
-      } else save(photoUrl, null);
-    }
-    if (file) {
-      stage('Uploading photo…');
-      var path = Date.now() + '-' + file.name.replace(/[^\w.\-]/g, '_');
-      db.storage.from('item-photos').upload(path, file).then(function (r) {
-        if (r.error) { finish(false, 'Photo upload failed: ' + r.error.message + ' — nothing was saved.'); return; }
-        afterPhoto(db.storage.from('item-photos').getPublicUrl(path).data.publicUrl);
+    function next(i) {
+      if (i >= queue.length) { saveAll(); return; }
+      var job = queue[i];
+      stage('Uploading ' + (job.t === 'vid' ? 'video' : 'photo') + ' ' + (i + 1) + ' of ' + queue.length + '… keep this page open.');
+      var path = (job.t === 'vid' ? 'videos/' : '') + Date.now() + '-' + i + '-' + job.f.name.replace(/[^\w.\-]/g, '_');
+      db.storage.from('item-photos').upload(path, job.f).then(function (r) {
+        if (r.error) { finish(false, 'Upload failed on file ' + (i + 1) + ' of ' + queue.length + ': ' + r.error.message + ' — nothing was saved.'); return; }
+        added.push({ t: job.t, u: db.storage.from('item-photos').getPublicUrl(path).data.publicUrl });
+        next(i + 1);
       });
-    } else afterPhoto(null);
+    }
+    next(0);
   });
   document.getElementById('items-list').addEventListener('click', function (e) {
     var del = e.target.getAttribute('data-del');
@@ -176,20 +209,16 @@
       document.getElementById('item-name').value = it.name || '';
       document.getElementById('item-price').value = it.price || '';
       document.getElementById('item-details').value = it.details || '';
-      document.getElementById('item-video').value = it.video_url || '';
-      document.getElementById('photo-current').innerHTML = it.photo_url
-        ? '<p class="note" style="margin:8px 0 2px">Current photo on this item:</p><img src="' + esc(it.photo_url) + '" alt="" style="max-width:140px;border-radius:10px;display:block"><p class="note">It stays — only pick a new file if you want to replace it.</p>'
-        : '<p class="note" style="margin:8px 0 2px">No photo on this item yet.</p>';
-      document.getElementById('video-current').innerHTML = it.video_url
-        ? '<p class="note" style="margin:8px 0 2px">✅ A video is attached to this item. It stays — only pick a new file to replace it.</p>'
-        : '<p class="note" style="margin:8px 0 2px">No video on this item yet.</p>';
+      document.getElementById('item-video').value = '';
+      editMedia = mediaOf(it);
+      renderMedia();
       document.getElementById('item-category').value = it.category_id || '';
       document.getElementById('item-new').checked = !!it.is_new;
       document.getElementById('item-trending').checked = !!it.is_trending;
       document.getElementById('item-favorite').checked = !!it.is_favorite;
       document.getElementById('item-sold').checked = !!it.sold_out;
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      say('Editing "' + it.name + '" — change what you want and hit SAVE ITEM. (Photo and video stay unless you pick new ones.)');
+      say('Editing "' + it.name + '" — its photos/videos are shown under the pickers; ✕ removes one, picking files adds more. Then hit SAVE ITEM.');
     }
   });
 

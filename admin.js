@@ -93,6 +93,8 @@
     ['item-new', 'item-trending', 'item-favorite', 'item-sold'].forEach(function (id) {
       document.getElementById(id).checked = false;
     });
+    document.getElementById('photo-current').innerHTML = '';
+    document.getElementById('video-current').innerHTML = '';
   }
   document.getElementById('item-clear').addEventListener('click', clearItemForm);
   document.getElementById('item-save').addEventListener('click', function () {
@@ -155,6 +157,12 @@
       document.getElementById('item-price').value = it.price || '';
       document.getElementById('item-details').value = it.details || '';
       document.getElementById('item-video').value = it.video_url || '';
+      document.getElementById('photo-current').innerHTML = it.photo_url
+        ? '<p class="note" style="margin:8px 0 2px">Current photo on this item:</p><img src="' + esc(it.photo_url) + '" alt="" style="max-width:140px;border-radius:10px;display:block"><p class="note">It stays — only pick a new file if you want to replace it.</p>'
+        : '<p class="note" style="margin:8px 0 2px">No photo on this item yet.</p>';
+      document.getElementById('video-current').innerHTML = it.video_url
+        ? '<p class="note" style="margin:8px 0 2px">✅ A video is attached to this item. It stays — only pick a new file to replace it.</p>'
+        : '<p class="note" style="margin:8px 0 2px">No video on this item yet.</p>';
       document.getElementById('item-category').value = it.category_id || '';
       document.getElementById('item-new').checked = !!it.is_new;
       document.getElementById('item-trending').checked = !!it.is_trending;

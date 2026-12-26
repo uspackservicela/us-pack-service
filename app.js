@@ -17,7 +17,7 @@
   // ---------- door code gate ----------
   function checkDoor() {
     var dg = document.getElementById('door-gate');
-    if (SETTINGS.door_code && localStorage.getItem('usps-door') !== SETTINGS.door_code) {
+    if (SETTINGS.door_code && (localStorage.getItem('usps-door') || '') !== SETTINGS.door_code.toLowerCase()) {
       site.classList.add('hidden'); dg.classList.remove('hidden');
     } else {
       dg.classList.add('hidden');
@@ -26,8 +26,8 @@
   }
   function tryDoor() {
     var v = document.getElementById('door-input').value.trim();
-    if (SETTINGS.door_code && v === SETTINGS.door_code) {
-      localStorage.setItem('usps-door', v);
+    if (SETTINGS.door_code && v.toLowerCase() === SETTINGS.door_code.toLowerCase()) {
+      localStorage.setItem('usps-door', v.toLowerCase());
       checkDoor();
     } else {
       document.getElementById('door-msg').textContent = 'That code is not it — check with whoever sent you. 🛑';

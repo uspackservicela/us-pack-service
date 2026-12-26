@@ -197,6 +197,7 @@ footer{text-align:center; color:var(--muted); padding:30px 16px 26px; border-top
 footer h4{color:var(--text); margin:16px 0 8px}
 .quick-links{display:flex; gap:14px; justify-content:center; flex-wrap:wrap}
 .quick-links button{background:none; border:none; color:var(--muted); font-weight:700; cursor:pointer; font-family:inherit; font-size:.95rem}
+.quick-links a{color:var(--muted); font-weight:700; font-family:inherit; font-size:.95rem; text-decoration:none}
 .tabbar{position:fixed; bottom:0; left:0; right:0; z-index:30; display:flex; justify-content:space-around;
   background:rgba(14,14,14,.96); border-top:1px solid var(--line); padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
 .tab{background:none; border:none; color:var(--muted); font-family:inherit; font-size:.78rem; font-weight:700;

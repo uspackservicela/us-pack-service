@@ -97,7 +97,14 @@
     document.getElementById('video-current').innerHTML = '';
   }
   document.getElementById('item-clear').addEventListener('click', clearItemForm);
+  var itemSaving = false;
+  function isay(msg) {
+    say(msg);
+    var el = document.getElementById('item-status');
+    if (el) el.textContent = msg;
+  }
   document.getElementById('item-save').addEventListener('click', function () {
+    if (itemSaving) return; // one save at a time — extra taps are ignored
     var id = document.getElementById('item-id').value;
     var row = {
       name: document.getElementById('item-name').value.trim(),
@@ -110,32 +117,45 @@
       is_favorite: document.getElementById('item-favorite').checked,
       sold_out: document.getElementById('item-sold').checked
     };
-    if (!row.name) { say('Give the item a name first.'); return; }
+    if (!row.name) { isay('Give the item a name first.'); return; }
     var file = document.getElementById('item-photo').files[0];
     var vfile = document.getElementById('item-video-file').files[0];
+    var btn = document.getElementById('item-save');
+    itemSaving = true;
+    btn.disabled = true;
+    function stage(label) { btn.textContent = label; isay(label); }
+    function finish(ok, msg) {
+      itemSaving = false;
+      btn.disabled = false;
+      btn.textContent = 'SAVE ITEM';
+      isay(msg);
+      if (ok) { clearItemForm(); loadItems(); }
+    }
     function save(photoUrl, videoUrl) {
       if (photoUrl) row.photo_url = photoUrl;
       if (videoUrl) row.video_url = videoUrl;
+      stage('Saving "' + row.name + '"…');
       var q = id ? db.from('items').update(row).eq('id', id) : db.from('items').insert(row);
       q.then(function (r) {
-        if (r.error) say('Save failed: ' + r.error.message);
-        else { say('Saved ✅'); clearItemForm(); loadItems(); }
+        if (r.error) finish(false, 'Save failed: ' + r.error.message + ' — your form is still filled, fix and tap SAVE ITEM again.');
+        else finish(true, 'Saved ✅ "' + row.name + '" is live. Form is clear — add the next one.');
       });
     }
     function afterPhoto(photoUrl) {
       if (vfile) {
-        say('Uploading video — a big file can take a minute. Keep this page open…');
+        stage('Uploading video… a big file can take a minute — keep this page open.');
         var vpath = 'videos/' + Date.now() + '-' + vfile.name.replace(/[^\w.\-]/g, '_');
         db.storage.from('item-photos').upload(vpath, vfile).then(function (r) {
-          if (r.error) { say('Video upload failed: ' + r.error.message + ' (Photos and text were not saved — try a shorter clip.)'); return; }
+          if (r.error) { finish(false, 'Video upload failed: ' + r.error.message + ' — nothing was saved. Try a shorter clip.'); return; }
           save(photoUrl, db.storage.from('item-photos').getPublicUrl(vpath).data.publicUrl);
         });
       } else save(photoUrl, null);
     }
     if (file) {
+      stage('Uploading photo…');
       var path = Date.now() + '-' + file.name.replace(/[^\w.\-]/g, '_');
       db.storage.from('item-photos').upload(path, file).then(function (r) {
-        if (r.error) { say('Photo upload failed: ' + r.error.message); return; }
+        if (r.error) { finish(false, 'Photo upload failed: ' + r.error.message + ' — nothing was saved.'); return; }
         afterPhoto(db.storage.from('item-photos').getPublicUrl(path).data.publicUrl);
       });
     } else afterPhoto(null);

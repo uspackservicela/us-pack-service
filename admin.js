@@ -87,7 +87,7 @@
     });
   }
   function clearItemForm() {
-    ['item-id', 'item-name', 'item-price', 'item-details', 'item-photo', 'item-video'].forEach(function (id) {
+    ['item-id', 'item-name', 'item-price', 'item-details', 'item-photo', 'item-video', 'item-video-file'].forEach(function (id) {
       document.getElementById(id).value = '';
     });
     ['item-new', 'item-trending', 'item-favorite', 'item-sold'].forEach(function (id) {
@@ -110,21 +110,33 @@
     };
     if (!row.name) { say('Give the item a name first.'); return; }
     var file = document.getElementById('item-photo').files[0];
-    function save(photoUrl) {
+    var vfile = document.getElementById('item-video-file').files[0];
+    function save(photoUrl, videoUrl) {
       if (photoUrl) row.photo_url = photoUrl;
+      if (videoUrl) row.video_url = videoUrl;
       var q = id ? db.from('items').update(row).eq('id', id) : db.from('items').insert(row);
       q.then(function (r) {
         if (r.error) say('Save failed: ' + r.error.message);
         else { say('Saved ✅'); clearItemForm(); loadItems(); }
       });
     }
+    function afterPhoto(photoUrl) {
+      if (vfile) {
+        say('Uploading video — a big file can take a minute. Keep this page open…');
+        var vpath = 'videos/' + Date.now() + '-' + vfile.name.replace(/[^\w.\-]/g, '_');
+        db.storage.from('item-photos').upload(vpath, vfile).then(function (r) {
+          if (r.error) { say('Video upload failed: ' + r.error.message + ' (Photos and text were not saved — try a shorter clip.)'); return; }
+          save(photoUrl, db.storage.from('item-photos').getPublicUrl(vpath).data.publicUrl);
+        });
+      } else save(photoUrl, null);
+    }
     if (file) {
       var path = Date.now() + '-' + file.name.replace(/[^\w.\-]/g, '_');
       db.storage.from('item-photos').upload(path, file).then(function (r) {
         if (r.error) { say('Photo upload failed: ' + r.error.message); return; }
-        save(db.storage.from('item-photos').getPublicUrl(path).data.publicUrl);
+        afterPhoto(db.storage.from('item-photos').getPublicUrl(path).data.publicUrl);
       });
-    } else save(null);
+    } else afterPhoto(null);
   });
   document.getElementById('items-list').addEventListener('click', function (e) {
     var del = e.target.getAttribute('data-del');
@@ -149,7 +161,7 @@
       document.getElementById('item-favorite').checked = !!it.is_favorite;
       document.getElementById('item-sold').checked = !!it.sold_out;
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      say('Editing "' + it.name + '" — change what you want and hit SAVE ITEM. (Photo stays unless you pick a new one.)');
+      say('Editing "' + it.name + '" — change what you want and hit SAVE ITEM. (Photo and video stay unless you pick new ones.)');
     }
   });
 

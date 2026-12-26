@@ -56,9 +56,12 @@
     if (!SETTINGS.phone) return 'https://tatohome.org/uspsorders';
     return 'sms:' + SETTINGS.phone.replace(/[^+\d]/g, '') + '?&body=' + encodeURIComponent(body || SETTINGS.sms_script || '');
   }
+  var DEFAULT_QUESTION_SCRIPT = "What's up — I have a question about products or rates. 🏄‍♂️";
   function wireSmsLinks() {
     document.querySelectorAll('[data-sms-link]').forEach(function (a) {
-      a.setAttribute('href', smsHref());
+      var body = a.getAttribute('data-sms-kind') === 'question'
+        ? (SETTINGS.sms_script_question || DEFAULT_QUESTION_SCRIPT) : null;
+      a.setAttribute('href', smsHref(body));
       if (!SETTINGS.phone) { a.setAttribute('target', '_blank'); }
     });
     var tb = document.getElementById('text-btn'); // legacy id, harmless if absent

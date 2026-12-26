@@ -261,6 +261,7 @@
       var d = r.data;
       document.getElementById('set-phone').value = d.phone || '';
       document.getElementById('set-script').value = d.sms_script || '';
+      document.getElementById('set-script-q').value = d.sms_script_question || '';
       document.getElementById('set-banner').value = d.drops_banner || '';
       document.getElementById('set-about').value = d.about_text || '';
       document.getElementById('set-appt').value = d.appointment_note || '';
@@ -276,6 +277,7 @@
     db.from('settings').update({
       phone: document.getElementById('set-phone').value.trim(),
       sms_script: document.getElementById('set-script').value,
+      sms_script_question: document.getElementById('set-script-q').value,
       drops_banner: document.getElementById('set-banner').value.trim(),
       about_text: document.getElementById('set-about').value,
       appointment_note: document.getElementById('set-appt').value.trim(),

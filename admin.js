@@ -38,7 +38,34 @@
     if (r.data.session) { showAdmin(true); loadAll(); }
   });
 
-  function loadAll() { loadCats().then(loadItems); loadSettings(); loadReviews(); loadFaqs(); loadDroplist(); }
+  // ---------- collapsible sections ----------
+  function initAccordions() {
+    var panel = document.getElementById('admin-panel');
+    if (!panel || panel.dataset.acc) return;
+    panel.dataset.acc = '1';
+    var heads = panel.querySelectorAll('h2');
+    heads.forEach(function (h, idx) {
+      var body = h.nextElementSibling;
+      if (!body || !body.classList || !body.classList.contains('panel')) return;
+      var chev = document.createElement('span');
+      chev.className = 'adm-chev'; chev.textContent = '\u25B8';
+      h.appendChild(chev); h.classList.add('adm-head');
+      function set(open) {
+        body.classList.toggle('hidden', !open);
+        chev.textContent = open ? '\u25BE' : '\u25B8';
+      }
+      h._setAcc = set;
+      set(idx === 0);
+      h.addEventListener('click', function () { set(body.classList.contains('hidden')); });
+    });
+  }
+  function openAcc(i) {
+    var h = document.querySelectorAll('#admin-panel h2')[i];
+    if (h && h._setAcc) h._setAcc(true);
+    if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function loadAll() { initAccordions(); loadCats().then(loadItems); loadSettings(); loadReviews(); loadFaqs(); loadDroplist(); }
 
   // ---------- categories ----------
   function loadCats() {
@@ -77,13 +104,27 @@
     db.from('items').select('*').order('created_at', { ascending: false }).then(function (r) {
       var items = r.data || [];
       window._items = items;
-      document.getElementById('items-list').innerHTML = items.map(function (i) {
+      function rowHtml(i) {
         var cat = cats.filter(function (c) { return c.id === i.category_id; })[0];
         return '<div class="admin-item"><span><strong>' + esc(i.name) + '</strong> ' + esc(i.price || '') +
-          '<br><span class="note">' + esc(cat ? cat.name : '') + (i.sold_out ? ' · SOLD OUT' : '') + '</span></span>' +
+          '<br><span class="note">' + esc(cat ? cat.name : '') + (i.sold_out ? ' \u00b7 SOLD OUT' : '') + '</span></span>' +
           '<span><button class="btn btn-small" data-edit="' + i.id + '">Edit</button> ' +
           '<button class="btn btn-small btn-danger" data-del="' + i.id + '">Delete</button></span></div>';
-      }).join('') || '<p class="note">No items yet — add your first one above.</p>';
+      }
+      if (!items.length) {
+        document.getElementById('items-list').innerHTML = '<p class="note">No items yet \u2014 add your first one above.</p>';
+        return;
+      }
+      var groups = cats.map(function (c) {
+        return { key: c.id, label: esc(c.emoji || '') + ' ' + esc(c.name), rows: items.filter(function (i) { return i.category_id === c.id; }) };
+      }).filter(function (g) { return g.rows.length; });
+      var orphans = items.filter(function (i) { return !cats.some(function (c) { return c.id === i.category_id; }); });
+      if (orphans.length) groups.push({ key: 'none', label: 'Uncategorized', rows: orphans });
+      document.getElementById('items-list').innerHTML = groups.map(function (g) {
+        return '<div class="adm-group"><button class="adm-group-head" data-group="' + g.key + '">' +
+          '<span>' + g.label + '</span><span class="adm-count">' + g.rows.length + (g.rows.length === 1 ? ' item' : ' items') + ' \u25B8</span></button>' +
+          '<div class="adm-group-body hidden" data-body="' + g.key + '">' + g.rows.map(rowHtml).join('') + '</div></div>';
+      }).join('');
     });
   }
   var editMedia = [];
@@ -191,6 +232,16 @@
     next(0);
   });
   document.getElementById('items-list').addEventListener('click', function (e) {
+    var gh = e.target.closest ? e.target.closest('[data-group]') : null;
+    if (gh) {
+      var body = document.querySelector('[data-body="' + gh.getAttribute('data-group') + '"]');
+      if (body) {
+        var nowHidden = body.classList.toggle('hidden');
+        var cnt = gh.querySelector('.adm-count');
+        if (cnt) cnt.textContent = cnt.textContent.replace(nowHidden ? '\u25BE' : '\u25B8', nowHidden ? '\u25B8' : '\u25BE');
+      }
+      return;
+    }
     var del = e.target.getAttribute('data-del');
     var edit = e.target.getAttribute('data-edit');
     if (del) {
@@ -202,6 +253,7 @@
     if (edit) {
       var it = (window._items || []).filter(function (i) { return i.id === edit; })[0];
       if (!it) return;
+      openAcc(0);
       document.getElementById('item-id').value = it.id;
       document.getElementById('item-name').value = it.name || '';
       document.getElementById('item-price').value = it.price || '';

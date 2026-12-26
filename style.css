@@ -241,3 +241,13 @@ button:disabled{opacity:.55}
   background:#17130e; border:1px solid #2c2318}
 .droplist-card input{max-width:320px; margin:0 auto 10px; display:block; width:100%}
 #view-account input{margin-bottom:10px}
+
+/* admin accordions + item groups (v15) */
+.adm-head{cursor:pointer; display:flex; justify-content:space-between; align-items:center; -webkit-tap-highlight-color:transparent}
+.adm-chev{color:var(--orange); font-size:1.05rem; margin-left:10px}
+.adm-group{border:1px solid var(--line); border-radius:12px; margin-bottom:10px; overflow:hidden}
+.adm-group-head{width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px;
+  background:#1d1d1d; color:var(--text); border:none; padding:13px 14px; font-family:inherit;
+  font-size:1rem; font-weight:800; cursor:pointer; text-align:left}
+.adm-count{color:var(--orange); font-weight:800; font-size:.9rem; white-space:nowrap}
+.adm-group-body{padding:2px 14px 6px}

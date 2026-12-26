@@ -331,12 +331,13 @@
       return '<details class="faq"><summary>' + esc(f.question) + '</summary><p>' + esc(f.answer) + '</p></details>';
     }).join('');
 
-    // reviews
+    // reviews — section always visible so the first story can be submitted
+    document.getElementById('reviews-wrap').classList.remove('hidden');
     if (reviews.length) {
       document.getElementById('reviews-home').innerHTML = reviews.slice(0, 3).map(reviewCard).join('');
-      document.getElementById('reviews-wrap').classList.remove('hidden');
       document.getElementById('reviews-all').innerHTML = reviews.map(reviewCard).join('');
     } else {
+      document.getElementById('reviews-home').innerHTML = '<p class="empty">No stories yet — be the first. 🏄‍♂️</p>';
       document.getElementById('reviews-all').innerHTML = '<p class="empty">No stories yet — be the first below. 🏄‍♂️</p>';
     }
 

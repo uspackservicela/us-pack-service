@@ -196,6 +196,24 @@
       if (r.error) say('Delete failed: ' + r.error.message); else { say('Story deleted.'); loadReviews(); }
     });
   });
+  document.getElementById('seed-add').addEventListener('click', function () {
+    var row = {
+      name: document.getElementById('seed-name').value.trim(),
+      stars: parseInt(document.getElementById('seed-stars').value, 10) || 5,
+      text: document.getElementById('seed-text').value.trim(),
+      approved: true
+    };
+    if (!row.name || !row.text) { say('Give the story a name and some words first.'); return; }
+    db.from('reviews').insert(row).then(function (r) {
+      if (r.error) say('Add failed: ' + r.error.message);
+      else {
+        say('Story added — it is live on the site ✅');
+        document.getElementById('seed-name').value = '';
+        document.getElementById('seed-text').value = '';
+        loadReviews();
+      }
+    });
+  });
 
   // ---------- FAQs ----------
   function loadFaqs() {

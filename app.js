@@ -135,9 +135,26 @@
     modalItem = item; modalQty = 1;
     document.getElementById('qty').textContent = '1';
     document.getElementById('modal-status').textContent = '';
-    document.getElementById('modal-media').innerHTML = item.video_url
-      ? '<video src="' + esc(item.video_url) + '" controls playsinline poster="' + esc(item.photo_url || '') + '"></video>'
-      : (item.photo_url ? '<img src="' + esc(item.photo_url) + '" alt="">' : '<div class="no-photo big">📦</div>');
+    var slides = '';
+    if (item.photo_url) slides += '<div class="mslide"><img src="' + esc(item.photo_url) + '" alt=""></div>';
+    if (item.video_url) slides += '<div class="mslide"><video src="' + esc(item.video_url) + '" controls playsinline preload="metadata"></video></div>';
+    if (!slides) slides = '<div class="mslide"><div class="no-photo big">📦</div></div>';
+    var mediaCount = (item.photo_url ? 1 : 0) + (item.video_url ? 1 : 0);
+    document.getElementById('modal-media').innerHTML =
+      '<div class="mtrack" id="mtrack">' + slides + '</div>' +
+      (mediaCount > 1 ? '<div class="mdots" id="mdots"><span class="mdot on"></span><span class="mdot"></span></div><div class="mhint">&#8249; swipe &#8250;</div>' : '');
+    if (mediaCount > 1) {
+      var track = document.getElementById('mtrack');
+      track.addEventListener('scroll', function () {
+        var idx = Math.round(track.scrollLeft / track.clientWidth);
+        var dots = document.getElementById('mdots').children;
+        for (var d = 0; d < dots.length; d++) dots[d].className = 'mdot' + (d === idx ? ' on' : '');
+        var vids = track.querySelectorAll('video');
+        for (var v = 0; v < vids.length; v++) {
+          if (Math.abs(vids[v].parentElement.offsetLeft - track.scrollLeft) > track.clientWidth / 2) vids[v].pause();
+        }
+      }, { passive: true });
+    }
     document.getElementById('modal-name').textContent = item.name;
     document.getElementById('modal-price').textContent = item.price || '';
     document.getElementById('modal-details').textContent = item.details || '';
@@ -152,11 +169,14 @@
       if (it) openModal(it);
     }
   });
-  document.getElementById('modal-x').addEventListener('click', function () {
+  function closeModal() {
+    var mv = document.querySelector('#modal-media video');
+    if (mv) mv.pause();
     document.getElementById('modal').classList.add('hidden');
-  });
+  }
+  document.getElementById('modal-x').addEventListener('click', closeModal);
   document.getElementById('modal').addEventListener('click', function (e) {
-    if (e.target === this) this.classList.add('hidden');
+    if (e.target === this) closeModal();
   });
   document.getElementById('qty-minus').addEventListener('click', function () {
     modalQty = Math.max(1, modalQty - 1); document.getElementById('qty').textContent = modalQty;

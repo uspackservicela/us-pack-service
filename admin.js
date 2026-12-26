@@ -117,7 +117,7 @@
   });
   renderMedia();
   function clearItemForm() {
-    ['item-id', 'item-name', 'item-price', 'item-details', 'item-photo', 'item-video', 'item-video-file'].forEach(function (id) {
+    ['item-id', 'item-name', 'item-price', 'item-details', 'item-media'].forEach(function (id) {
       document.getElementById(id).value = '';
     });
     ['item-new', 'item-trending', 'item-favorite', 'item-sold'].forEach(function (id) {
@@ -147,9 +147,7 @@
       sold_out: document.getElementById('item-sold').checked
     };
     if (!row.name) { isay('Give the item a name first.'); return; }
-    var photoFiles = Array.prototype.slice.call(document.getElementById('item-photo').files);
-    var videoFiles = Array.prototype.slice.call(document.getElementById('item-video-file').files);
-    var link = document.getElementById('item-video').value.trim();
+    var picked = Array.prototype.slice.call(document.getElementById('item-media').files);
     var btn = document.getElementById('item-save');
     itemSaving = true;
     btn.disabled = true;
@@ -161,13 +159,12 @@
       isay(msg);
       if (ok) { clearItemForm(); loadItems(); }
     }
-    var queue = [];
-    photoFiles.forEach(function (f) { queue.push({ f: f, t: 'img' }); });
-    videoFiles.forEach(function (f) { queue.push({ f: f, t: 'vid' }); });
+    var queue = picked.map(function (f) {
+      return { f: f, t: f.type && f.type.indexOf('video') === 0 ? 'vid' : 'img' };
+    });
     var added = [];
     function saveAll() {
       var media = editMedia.concat(added);
-      if (link && !media.some(function (m) { return m.u === link; })) media.push({ t: 'vid', u: link });
       row.media = media;
       var firstImg = media.filter(function (m) { return m.t === 'img'; })[0];
       var firstVid = media.filter(function (m) { return m.t === 'vid'; })[0];
@@ -209,7 +206,6 @@
       document.getElementById('item-name').value = it.name || '';
       document.getElementById('item-price').value = it.price || '';
       document.getElementById('item-details').value = it.details || '';
-      document.getElementById('item-video').value = '';
       editMedia = mediaOf(it);
       renderMedia();
       document.getElementById('item-category').value = it.category_id || '';

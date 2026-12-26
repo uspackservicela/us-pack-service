@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>US Pack Service — Owner Admin</title>
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body style="padding-bottom:0">
+<div class="admin-wrap">
+  <h1>US PACK SERVICE — ADMIN</h1>
+  <p class="note">This page is yours. Only the account you created in Supabase can log in and change the site.</p>
+
+  <div id="login-panel" class="panel">
+    <label>Email</label>
+    <input id="login-email" type="email" autocomplete="username">
+    <label>Password</label>
+    <input id="login-password" type="password" autocomplete="current-password">
+    <p class="status" id="login-status"></p>
+    <button class="btn" id="login-btn">LOG IN</button>
+  </div>
+
+  <div id="admin-panel" class="hidden">
+    <p class="status" id="status"></p>
+    <button class="btn btn-small" id="logout-btn">Log out</button>
+
+    <h2>➕ ADD / EDIT ITEM</h2>
+    <div class="panel">
+      <input type="hidden" id="item-id">
+      <label>Item name</label>
+      <input id="item-name" placeholder="e.g. Blue Dream — 1oz">
+      <label>Price (write it how you want it shown)</label>
+      <input id="item-price" placeholder="e.g. $120">
+      <label>Details</label>
+      <textarea id="item-details" placeholder="Size, flavor, notes..."></textarea>
+      <label>Category</label>
+      <select id="item-category"></select>
+      <label>Photo (optional — pick from your phone)</label>
+      <input id="item-photo" type="file" accept="image/*">
+      <label>Video link (optional — direct .mp4 link; shows a Video badge and plays on the item)</label>
+      <input id="item-video" placeholder="https://.../video.mp4">
+      <div class="checks">
+        <label><input type="checkbox" id="item-new"> New drop</label>
+        <label><input type="checkbox" id="item-trending"> Trending</label>
+        <label><input type="checkbox" id="item-favorite"> Favorite</label>
+        <label><input type="checkbox" id="item-sold"> Sold out</label>
+      </div>
+      <p style="margin-top:14px">
+        <button class="btn btn-small" id="item-save">SAVE ITEM</button>
+        <button class="btn btn-small btn-ghost" id="item-clear">Clear form</button>
+      </p>
+    </div>
+
+    <h2>📦 YOUR ITEMS</h2>
+    <div class="panel" id="items-list"><p class="note">Loading...</p></div>
+
+    <h2>⭐ CUSTOMER STORIES / REVIEWS</h2>
+    <div class="panel">
+      <p class="note">New stories land here first. Nothing appears on the site until you approve it.</p>
+      <div id="reviews-list"><p class="note">Loading...</p></div>
+    </div>
+
+    <h2>🗂️ CATEGORIES</h2>
+    <div class="panel">
+      <div id="cats-list"></div>
+      <label>New category name</label>
+      <input id="cat-name" placeholder="e.g. Merch">
+      <label>Emoji</label>
+      <input id="cat-emoji" placeholder="👕" maxlength="4">
+      <p style="margin-top:12px"><button class="btn btn-small" id="cat-add">ADD CATEGORY</button></p>
+    </div>
+
+    <h2>❓ FAQ</h2>
+    <div class="panel">
+      <div id="faq-list-admin"></div>
+      <label>New question</label>
+      <input id="faq-q" placeholder="Question">
+      <label>Answer</label>
+      <textarea id="faq-a" placeholder="Answer"></textarea>
+      <p style="margin-top:12px"><button class="btn btn-small" id="faq-add">ADD FAQ</button></p>
+    </div>
+
+    <h2>⚙️ SITE DETAILS</h2>
+    <div class="panel">
+      <label>Your phone number (for the Message / Quick Order / booking buttons — include country code, e.g. +1...)</label>
+      <input id="set-phone" placeholder="+1 555 000 0000">
+      <label>Prewritten text message (default text when they tap Message)</label>
+      <textarea id="set-script"></textarea>
+      <label>New Drops banner line (shows under the welcome card — leave empty to hide)</label>
+      <input id="set-banner" placeholder="e.g. Fresh packs landing Friday 🏄‍♂️">
+      <label>About page text (your story — shows on the About page)</label>
+      <textarea id="set-about" placeholder="How US Pack Service started..."></textarea>
+      <label>Appointment note (shows on the booking page — e.g. a minimum. Leave empty to hide)</label>
+      <input id="set-appt" placeholder="e.g. In-town appointments require a minimum of 5 units">
+      <label>Stats row (shows as “Why Choose Us” — fill only numbers that are TRUE for you; empty = hidden)</label>
+      <input id="set-s1v" placeholder="Stat 1 value — e.g. 500+">
+      <input id="set-s1l" placeholder="Stat 1 label — e.g. Happy Customers">
+      <input id="set-s2v" placeholder="Stat 2 value — e.g. 4.9/5">
+      <input id="set-s2l" placeholder="Stat 2 label — e.g. Rating">
+      <input id="set-s3v" placeholder="Stat 3 value — e.g. 100%">
+      <input id="set-s3l" placeholder="Stat 3 label — e.g. Packs Landed">
+      <p style="margin-top:12px"><button class="btn btn-small" id="set-save">SAVE DETAILS</button></p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

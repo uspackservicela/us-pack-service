@@ -25,6 +25,20 @@
   </div>
 </div>
 
+<!-- DOOR CODE GATE (only appears when the owner has set a door code) -->
+<div id="door-gate" class="hidden">
+  <div class="gate-card">
+    <img src="logo.png" alt="US Pack Service" class="gate-logo">
+    <h1>US PACK SERVICE</h1>
+    <p class="gate-sub">Los Angeles 🗺️ · By Referral Only 🛑</p>
+    <p class="gate-q">Enter the door code</p>
+    <input id="door-input" type="text" placeholder="Door code" autocomplete="off">
+    <button id="door-btn" class="btn btn-big">ENTER</button>
+    <p id="door-msg" class="gate-msg"></p>
+    <p class="note">No code? Get referred — reach us on Instagram @uspackservicela or Tato Talk @uspsorders.</p>
+  </div>
+</div>
+
 <div id="site" class="hidden">
 
   <!-- TOP BAR -->
@@ -113,6 +127,16 @@
       <h2>Join Our Community</h2>
       <p>Connect with the USPS family</p>
       <p class="community-sub">⭐ Reviews · 👥 Active Community</p>
+    </div>
+
+    <div class="droplist-card">
+      <div class="p-icon">📲</div>
+      <h3>Get Drops First</h3>
+      <p>Join the drop list — new packs hit your phone before they hit the site.</p>
+      <input id="drop-name" placeholder="Your name">
+      <input id="drop-phone" placeholder="Phone number" inputmode="tel">
+      <button class="btn" id="drop-submit">JOIN THE LIST</button>
+      <p class="status" id="drop-status"></p>
     </div>
 
     <div id="reviews-wrap" class="hidden">
@@ -256,6 +280,32 @@
     <div class="welcome-row">
       <div class="avatar">👤</div>
       <div><strong>Welcome!</strong><span>Manage your US Pack Service account</span></div>
+    </div>
+    <div id="auth-out">
+      <h3 class="sub-head">Your Account</h3>
+      <p class="note">Create a free account to save your details for faster reorders and get drops first. Optional — the shop works without one.</p>
+      <input id="auth-email" type="email" placeholder="Email" autocomplete="email">
+      <input id="auth-pass" type="password" placeholder="Password" autocomplete="current-password">
+      <p style="margin-top:10px">
+        <button class="btn btn-small" id="auth-signin">SIGN IN</button>
+        <button class="btn btn-small btn-ghost" id="auth-signup">CREATE ACCOUNT</button>
+      </p>
+      <p class="status" id="auth-status"></p>
+    </div>
+    <div id="auth-in" class="hidden">
+      <h3 class="sub-head">Your Account</h3>
+      <p>Signed in as <strong id="auth-email-show"></strong></p>
+      <label>Your name</label>
+      <input id="prof-name" placeholder="Name">
+      <label>Phone number</label>
+      <input id="prof-phone" placeholder="Phone" inputmode="tel">
+      <label>Instagram @</label>
+      <input id="prof-ig" placeholder="@username">
+      <p style="margin-top:10px">
+        <button class="btn btn-small" id="prof-save">SAVE MY DETAILS</button>
+        <button class="btn btn-small btn-ghost" id="auth-signout">Sign out</button>
+      </p>
+      <p class="status" id="prof-status"></p>
     </div>
     <h3 class="sub-head">Quick Actions</h3>
     <div class="actions">

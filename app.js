@@ -8,10 +8,33 @@
   document.getElementById('gate-yes').addEventListener('click', function () {
     sessionStorage.setItem('usps-age-ok', '1');
     gate.classList.add('hidden'); site.classList.remove('hidden');
+    checkDoor();
   });
   document.getElementById('gate-no').addEventListener('click', function () {
     document.getElementById('gate-msg').textContent = 'Come back when you are 21. 🏄‍♂️';
   });
+
+  // ---------- door code gate ----------
+  function checkDoor() {
+    var dg = document.getElementById('door-gate');
+    if (SETTINGS.door_code && localStorage.getItem('usps-door') !== SETTINGS.door_code) {
+      site.classList.add('hidden'); dg.classList.remove('hidden');
+    } else {
+      dg.classList.add('hidden');
+      if (sessionStorage.getItem('usps-age-ok') === '1') site.classList.remove('hidden');
+    }
+  }
+  function tryDoor() {
+    var v = document.getElementById('door-input').value.trim();
+    if (SETTINGS.door_code && v === SETTINGS.door_code) {
+      localStorage.setItem('usps-door', v);
+      checkDoor();
+    } else {
+      document.getElementById('door-msg').textContent = 'That code is not it — check with whoever sent you. 🛑';
+    }
+  }
+  document.getElementById('door-btn').addEventListener('click', tryDoor);
+  document.getElementById('door-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryDoor(); });
 
   // ---------- navigation ----------
   var VIEWS = ['home', 'category', 'search', 'cart', 'book', 'faq', 'about', 'reviews', 'account'];
@@ -243,6 +266,94 @@
     });
   });
 
+  // ---------- drop list ----------
+  document.getElementById('drop-submit').addEventListener('click', function () {
+    var st = document.getElementById('drop-status');
+    if (!db) { st.textContent = 'Store is not connected yet.'; return; }
+    var phone = document.getElementById('drop-phone').value.trim();
+    var name = document.getElementById('drop-name').value.trim();
+    if (!phone) { st.textContent = 'Add your phone number first.'; return; }
+    db.from('droplist').insert({ name: name, phone: phone }).then(function (r) {
+      if (r.error) st.textContent = 'Could not join: ' + r.error.message;
+      else {
+        st.textContent = 'You are on the list ✅ Drops hit your phone first.';
+        document.getElementById('drop-name').value = '';
+        document.getElementById('drop-phone').value = '';
+      }
+    });
+  });
+
+  // ---------- customer accounts (optional) ----------
+  var currentUser = null;
+  function renderAuth() {
+    var out = document.getElementById('auth-out');
+    var inn = document.getElementById('auth-in');
+    if (!out || !inn) return;
+    out.classList.toggle('hidden', !!currentUser);
+    inn.classList.toggle('hidden', !currentUser);
+    if (currentUser) document.getElementById('auth-email-show').textContent = currentUser.email || '';
+  }
+  function loadProfile() {
+    if (!db || !currentUser) return;
+    db.from('profiles').select('*').eq('id', currentUser.id).single().then(function (r) {
+      if (r.data) {
+        document.getElementById('prof-name').value = r.data.name || '';
+        document.getElementById('prof-phone').value = r.data.phone || '';
+        document.getElementById('prof-ig').value = r.data.ig || '';
+      }
+    });
+  }
+  if (db) {
+    db.auth.getSession().then(function (r) {
+      currentUser = (r.data && r.data.session) ? r.data.session.user : null;
+      renderAuth(); loadProfile();
+    });
+    db.auth.onAuthStateChange(function (_e, session) {
+      currentUser = session ? session.user : null;
+      renderAuth(); loadProfile();
+    });
+    document.getElementById('auth-signin').addEventListener('click', function () {
+      var st = document.getElementById('auth-status');
+      var email = document.getElementById('auth-email').value.trim();
+      var pass = document.getElementById('auth-pass').value;
+      if (!email || !pass) { st.textContent = 'Enter your email and password.'; return; }
+      st.textContent = 'Signing in…';
+      db.auth.signInWithPassword({ email: email, password: pass }).then(function (r) {
+        if (r.error) st.textContent = 'Sign in failed: ' + r.error.message;
+        else st.textContent = '';
+      });
+    });
+    document.getElementById('auth-signup').addEventListener('click', function () {
+      var st = document.getElementById('auth-status');
+      var email = document.getElementById('auth-email').value.trim();
+      var pass = document.getElementById('auth-pass').value;
+      if (!email || !pass) { st.textContent = 'Enter an email and a password to create your account.'; return; }
+      if (pass.length < 6) { st.textContent = 'Password needs at least 6 characters.'; return; }
+      st.textContent = 'Creating your account…';
+      db.auth.signUp({ email: email, password: pass }).then(function (r) {
+        if (r.error) st.textContent = 'Could not create it: ' + r.error.message;
+        else if (r.data && r.data.session) st.textContent = '';
+        else st.textContent = 'Account created ✅ Check your email to confirm it, then sign in.';
+      });
+    });
+    document.getElementById('auth-signout').addEventListener('click', function () {
+      db.auth.signOut();
+    });
+    document.getElementById('prof-save').addEventListener('click', function () {
+      var st = document.getElementById('prof-status');
+      if (!currentUser) return;
+      db.from('profiles').upsert({
+        id: currentUser.id,
+        name: document.getElementById('prof-name').value.trim(),
+        phone: document.getElementById('prof-phone').value.trim(),
+        ig: document.getElementById('prof-ig').value.trim()
+      }).then(function (r) {
+        if (r.error) st.textContent = 'Save failed: ' + r.error.message;
+        else st.textContent = 'Details saved ✅ We will have them ready when you order.';
+      });
+    });
+  }
+
   // ---------- search ----------
   function doSearch() {
     var q = document.getElementById('search').value.trim().toLowerCase();
@@ -288,6 +399,7 @@
     var reviews = res[4].data || [];
 
     wireSmsLinks();
+    checkDoor();
 
     if (SETTINGS.drops_banner) {
       var b = document.getElementById('drops-banner');

@@ -38,7 +38,7 @@
     if (r.data.session) { showAdmin(true); loadAll(); }
   });
 
-  function loadAll() { loadCats().then(loadItems); loadSettings(); loadReviews(); loadFaqs(); }
+  function loadAll() { loadCats().then(loadItems); loadSettings(); loadReviews(); loadFaqs(); loadDroplist(); }
 
   // ---------- categories ----------
   function loadCats() {
@@ -299,12 +299,33 @@
     }
   });
 
+  // ---------- drop list ----------
+  function loadDroplist() {
+    db.from('droplist').select('*').order('created_at', { ascending: false }).then(function (r) {
+      var rows = r.data || [];
+      document.getElementById('droplist-list').innerHTML = rows.map(function (p) {
+        return '<div class="row-item"><span><strong>' + esc(p.name || '—') + '</strong> · ' + esc(p.phone) +
+          ' <span class="note">' + new Date(p.created_at).toLocaleDateString() + '</span></span>' +
+          '<button class="btn btn-small btn-danger" data-drop-del="' + p.id + '">Remove</button></div>';
+      }).join('') || '<p class="note">Nobody on the list yet.</p>';
+    });
+  }
+  document.getElementById('droplist-list').addEventListener('click', function (e) {
+    var del = e.target.getAttribute('data-drop-del');
+    if (!del) return;
+    db.from('droplist').delete().eq('id', del).then(function (r) {
+      if (r.error) say('Remove failed: ' + r.error.message);
+      else { say('Removed from the drop list.'); loadDroplist(); }
+    });
+  });
+
   // ---------- settings ----------
   function loadSettings() {
     db.from('settings').select('*').eq('id', 1).single().then(function (r) {
       if (!r.data) return;
       var d = r.data;
       document.getElementById('set-phone').value = d.phone || '';
+      document.getElementById('set-door').value = d.door_code || '';
       document.getElementById('set-script').value = d.sms_script || '';
       document.getElementById('set-script-q').value = d.sms_script_question || '';
       document.getElementById('set-banner').value = d.drops_banner || '';
@@ -321,6 +342,7 @@
   document.getElementById('set-save').addEventListener('click', function () {
     db.from('settings').update({
       phone: document.getElementById('set-phone').value.trim(),
+      door_code: document.getElementById('set-door').value.trim(),
       sms_script: document.getElementById('set-script').value,
       sms_script_question: document.getElementById('set-script-q').value,
       drops_banner: document.getElementById('set-banner').value.trim(),

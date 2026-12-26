@@ -94,10 +94,18 @@
       <p style="margin-top:12px"><button class="btn btn-small" id="faq-add">ADD FAQ</button></p>
     </div>
 
+    <h2>📲 DROP LIST</h2>
+    <div class="panel">
+      <p class="note">People who joined "Get Drops First" on the site. These contacts are yours — they live in your database, not on the site.</p>
+      <div id="droplist-list"><p class="note">Loading...</p></div>
+    </div>
+
     <h2>⚙️ SITE DETAILS</h2>
     <div class="panel">
       <label>Your phone number (for the Message / Quick Order / booking buttons — include country code, e.g. +1...)</label>
       <input id="set-phone" placeholder="+1 555 000 0000">
+      <label>Door code (by-referral gate — visitors must enter this code after the 21+ check. Leave EMPTY for no door code / open site. Change it anytime; everyone needs the new code.)</label>
+      <input id="set-door" placeholder="e.g. LANDLORD — empty = no code">
       <label>Prewritten text message (default text when they tap Message)</label>
       <textarea id="set-script"></textarea>
       <label>Prewritten text — product / rate question button (the "Questions or Rate Inquiry?" card)</label>

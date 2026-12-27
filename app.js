@@ -2,28 +2,29 @@
 (function () {
   var gate = document.getElementById('age-gate');
   var site = document.getElementById('site');
-  if (sessionStorage.getItem('usps-age-ok') === '1') {
-    gate.classList.add('hidden'); site.classList.remove('hidden');
+  // Gate order: door code FIRST (stealth — a random visitor only sees an
+  // invite-only code prompt), the 21+ check only appears after the code.
+  function flow() {
+    var dg = document.getElementById('door-gate');
+    var needDoor = SETTINGS.door_code && (localStorage.getItem('usps-door') || '') !== SETTINGS.door_code.toLowerCase();
+    if (needDoor) {
+      gate.classList.add('hidden'); site.classList.add('hidden'); dg.classList.remove('hidden');
+    } else if (sessionStorage.getItem('usps-age-ok') !== '1') {
+      dg.classList.add('hidden'); site.classList.add('hidden'); gate.classList.remove('hidden');
+    } else {
+      dg.classList.add('hidden'); gate.classList.add('hidden'); site.classList.remove('hidden');
+    }
   }
   document.getElementById('gate-yes').addEventListener('click', function () {
     sessionStorage.setItem('usps-age-ok', '1');
-    gate.classList.add('hidden'); site.classList.remove('hidden');
-    checkDoor();
+    flow();
   });
   document.getElementById('gate-no').addEventListener('click', function () {
     document.getElementById('gate-msg').textContent = 'Come back when you are 21. 🏄‍♂️';
   });
 
   // ---------- door code gate ----------
-  function checkDoor() {
-    var dg = document.getElementById('door-gate');
-    if (SETTINGS.door_code && (localStorage.getItem('usps-door') || '') !== SETTINGS.door_code.toLowerCase()) {
-      site.classList.add('hidden'); dg.classList.remove('hidden');
-    } else {
-      dg.classList.add('hidden');
-      if (sessionStorage.getItem('usps-age-ok') === '1') site.classList.remove('hidden');
-    }
-  }
+  function checkDoor() { flow(); }
   function tryDoor() {
     var v = document.getElementById('door-input').value.trim();
     if (SETTINGS.door_code && v.toLowerCase() === SETTINGS.door_code.toLowerCase()) {
@@ -390,6 +391,7 @@
   if (!db) {
     document.getElementById('cat-tiles').innerHTML =
       '<p class="empty">Store is not connected yet — the owner needs to finish setup (see README).</p>';
+    gate.classList.remove('hidden');
     wireSmsLinks(); saveCart(); return;
   }
   Promise.all([

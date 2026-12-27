@@ -370,8 +370,15 @@
   document.getElementById('search').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(); });
 
   document.getElementById('newdrops-btn').addEventListener('click', function () {
-    var f = document.getElementById('fresh-wrap');
-    if (!f.classList.contains('hidden')) f.scrollIntoView({ behavior: 'smooth' });
+    var cutoff = Date.now() - 72 * 3600 * 1000;
+    var fresh = ITEMS.filter(function (i) {
+      return !i.sold_out && (i.is_new || new Date(i.created_at).getTime() > cutoff);
+    });
+    document.getElementById('cat-title').textContent = '🔥 Fresh Drops';
+    document.getElementById('cat-items').innerHTML = fresh.map(card).join('');
+    document.getElementById('cat-empty').classList.toggle('hidden', fresh.length > 0);
+    show('category');
+    window.scrollTo(0, 0);
   });
   document.getElementById('fav-btn').addEventListener('click', function () {
     var f = document.getElementById('favorites-wrap');
@@ -402,8 +409,8 @@
     checkDoor();
 
     if (SETTINGS.drops_banner) {
-      var b = document.getElementById('drops-banner');
-      b.textContent = SETTINGS.drops_banner; b.classList.remove('hidden');
+      document.getElementById('newdrops-line').textContent = SETTINGS.drops_banner;
+      document.getElementById('newdrops-banner').classList.remove('hidden');
     }
     if (SETTINGS.about_text) document.getElementById('about-text').textContent = SETTINGS.about_text;
     if (SETTINGS.appointment_note) {
@@ -445,7 +452,10 @@
       return !i.sold_out && (i.is_new || new Date(i.created_at).getTime() > cutoff);
     });
     if (fresh.length) {
-      document.getElementById('fresh').innerHTML = fresh.map(card).join('');
+      var newest = fresh.slice().sort(function (x, y) {
+        return new Date(y.created_at) - new Date(x.created_at);
+      }).slice(0, 10);
+      document.getElementById('fresh').innerHTML = newest.map(card).join('');
       document.getElementById('fresh-wrap').classList.remove('hidden');
     }
     var trending = ITEMS.filter(function (i) { return i.is_trending && !i.sold_out; });

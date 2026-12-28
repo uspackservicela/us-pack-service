@@ -372,6 +372,40 @@
   </div>
 </div>
 
+<!-- INSTALL SHEET ("Get the app") - only ever shown after both gates -->
+<div class="install-backdrop hidden" id="install-backdrop"></div>
+<div class="install-sheet hidden" id="install-sheet" role="dialog" aria-label="Get the app">
+  <div id="install-main">
+    <img class="install-icon" src="icon-192.png" alt="">
+    <h2 class="install-title">Get the USPS Members app</h2>
+    <p class="install-sub">Add it to your Home Screen - free, takes 10 seconds.</p>
+    <div class="install-rows">
+      <div class="install-row">
+        <span class="install-ic">&#128230;</span>
+        <span><strong>The full catalog, one tap</strong><small>Everything behind the door, straight from your Home Screen.</small></span>
+      </div>
+      <div class="install-row">
+        <span class="install-ic">&#128293;</span>
+        <span><strong>Fresh drops first</strong><small>Newest pieces up front, every time you open it.</small></span>
+      </div>
+      <div class="install-row">
+        <span class="install-ic">&#128241;</span>
+        <span><strong>Opens like an app</strong><small>Full screen, no browser bars.</small></span>
+      </div>
+    </div>
+    <button class="btn btn-big install-btn" id="install-go">+ ADD TO HOME SCREEN</button>
+    <button class="install-notnow" id="install-notnow">Not now</button>
+  </div>
+  <div class="hidden" id="install-steps">
+    <h2 class="install-title">Add it in two taps</h2>
+    <ol class="install-ol">
+      <li>Tap the <strong>Share</strong> icon in your browser bar.</li>
+      <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+    </ol>
+    <button class="btn btn-big install-btn" id="install-done">DONE</button>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>

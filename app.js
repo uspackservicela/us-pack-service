@@ -13,6 +13,7 @@
       dg.classList.add('hidden'); site.classList.add('hidden'); gate.classList.remove('hidden');
     } else {
       dg.classList.add('hidden'); gate.classList.add('hidden'); site.classList.remove('hidden');
+      scheduleInstall();
     }
   }
   document.getElementById('gate-yes').addEventListener('click', function () {
@@ -385,6 +386,118 @@
     var f = document.getElementById('favorites-wrap');
     f.classList.remove('hidden');
     f.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // ---------- install sheet ("Get the app") ----------
+  // CRITICAL: this sheet may only appear once BOTH gates have passed
+  // and the shop itself is on screen. flow() calls scheduleInstall()
+  // only from its unlocked branch, and tryShowInstall() re-checks
+  // that #site is visible before showing - a visitor sitting on the
+  // door-code or age screen never sees it. Once per phone: a
+  // dismissal is stamped and the sheet stays away for 30 days; once
+  // installed (standalone display mode, navigator.standalone, or the
+  // appinstalled event) it never shows again.
+  var INSTALL_STAMP = 'usps-members-install-dismissed';
+  var INSTALL_DONE = 'usps-members-installed';
+  var deferredPrompt = null;
+  var installShown = false;
+  var installTimer = null;
+  var installRetries = 0;
+  function isInstalled() {
+    try {
+      if (localStorage.getItem(INSTALL_DONE) === '1') return true;
+    } catch (e) {}
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+  }
+  function installDismissedRecently() {
+    try {
+      var t = parseInt(localStorage.getItem(INSTALL_STAMP) || '0', 10);
+      return !!t && (Date.now() - t) < 30 * 24 * 3600 * 1000;
+    } catch (e) { return false; }
+  }
+  function stampInstallDismissed() {
+    try { localStorage.setItem(INSTALL_STAMP, String(Date.now())); } catch (e) {}
+  }
+  function stampInstalled() {
+    try { localStorage.setItem(INSTALL_DONE, '1'); } catch (e) {}
+  }
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+  });
+  window.addEventListener('appinstalled', function () {
+    stampInstalled();
+    closeInstall();
+  });
+  function scheduleInstall() {
+    if (installTimer || installShown) return;
+    if (isInstalled() || installDismissedRecently()) return;
+    installTimer = setTimeout(tryShowInstall, 5000);
+  }
+  function tryShowInstall() {
+    installTimer = null;
+    if (installShown || isInstalled() || installDismissedRecently()) return;
+    if (site.classList.contains('hidden')) return; // still gated - never show
+    if (!document.getElementById('modal').classList.contains('hidden')) {
+      if (installRetries < 2) {
+        installRetries++;
+        installTimer = setTimeout(tryShowInstall, 6000);
+      }
+      return;
+    }
+    installShown = true;
+    showInstall();
+  }
+  function showInstall() {
+    var sheet = document.getElementById('install-sheet');
+    document.getElementById('install-backdrop').classList.remove('hidden');
+    sheet.classList.remove('hidden');
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { sheet.classList.add('open'); });
+    });
+  }
+  function closeInstall() {
+    var sheet = document.getElementById('install-sheet');
+    if (!sheet || sheet.classList.contains('hidden')) return;
+    sheet.classList.remove('open');
+    document.getElementById('install-backdrop').classList.add('hidden');
+    setTimeout(function () { sheet.classList.add('hidden'); }, 320);
+  }
+  document.getElementById('install-go').addEventListener('click', function () {
+    if (deferredPrompt) {
+      var dp = deferredPrompt;
+      deferredPrompt = null;
+      dp.prompt();
+      dp.userChoice.then(function (choice) {
+        if (choice && choice.outcome === 'accepted') stampInstalled();
+        else stampInstallDismissed();
+        closeInstall();
+      });
+    } else {
+      // iOS (and any browser with no install prompt): two-step how-to.
+      document.getElementById('install-main').classList.add('hidden');
+      document.getElementById('install-steps').classList.remove('hidden');
+    }
+  });
+  document.getElementById('install-notnow').addEventListener('click', function () {
+    stampInstallDismissed();
+    closeInstall();
+  });
+  document.getElementById('install-done').addEventListener('click', function () {
+    stampInstallDismissed();
+    closeInstall();
+  });
+  document.getElementById('install-backdrop').addEventListener('click', function () {
+    stampInstallDismissed();
+    closeInstall();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && installShown &&
+        !document.getElementById('install-sheet').classList.contains('hidden')) {
+      stampInstallDismissed();
+      closeInstall();
+    }
   });
 
   // ---------- load data ----------

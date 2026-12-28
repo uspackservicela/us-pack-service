@@ -6,7 +6,7 @@
   // invite-only code prompt), the 21+ check only appears after the code.
   function flow() {
     var dg = document.getElementById('door-gate');
-    var needDoor = SETTINGS.door_code && (localStorage.getItem('usps-door') || '') !== SETTINGS.door_code.toLowerCase();
+    var needDoor = !doorPassed();
     if (needDoor) {
       gate.classList.add('hidden'); site.classList.add('hidden'); dg.classList.remove('hidden');
     } else if (sessionStorage.getItem('usps-age-ok') !== '1') {
@@ -25,11 +25,32 @@
   });
 
   // ---------- door code gate ----------
+  // The pass is remembered for 2 hours from when the code was last typed,
+  // stored as "code|timestamp". Inside that window tab switches, app
+  // switches and refreshes never re-prompt; once it lapses the gate asks
+  // again, so a phone that changes hands later doesn't open on an old
+  // pass. A stored pass from before this change carries no timestamp and
+  // counts as expired (one re-prompt, then the new window applies).
+  var DOOR_TTL = 2 * 60 * 60 * 1000;
+  function doorPassed() {
+    if (!SETTINGS.door_code) return true;
+    var raw = localStorage.getItem('usps-door') || '';
+    var cut = raw.lastIndexOf('|');
+    if (cut < 0) return false;
+    if (raw.slice(0, cut) !== SETTINGS.door_code.toLowerCase()) return false;
+    var enteredAt = parseInt(raw.slice(cut + 1), 10);
+    if (!enteredAt || isNaN(enteredAt)) return false;
+    if (Date.now() - enteredAt > DOOR_TTL) {
+      try { localStorage.removeItem('usps-door'); } catch (e) {}
+      return false;
+    }
+    return true;
+  }
   function checkDoor() { flow(); }
   function tryDoor() {
     var v = document.getElementById('door-input').value.trim();
     if (SETTINGS.door_code && v.toLowerCase() === SETTINGS.door_code.toLowerCase()) {
-      localStorage.setItem('usps-door', v.toLowerCase());
+      localStorage.setItem('usps-door', v.toLowerCase() + '|' + Date.now());
       checkDoor();
     } else {
       document.getElementById('door-msg').textContent = 'That code is not it — check with whoever sent you. 🛑';
@@ -422,6 +443,72 @@
   function stampInstalled() {
     try { localStorage.setItem(INSTALL_DONE, '1'); } catch (e) {}
   }
+  // ---------- in-app browser detection + install guide bar ----------
+  // Most traffic arrives from Instagram via Linktree, i.e. inside an
+  // in-app WebView - and a WebView can never install a web app, so the
+  // install sheet is useless there (its "Add to Home Screen" steps
+  // point at a Share menu the WebView does not have). In-app visitors
+  // get a slim guide bar instead, telling them to open the page in a
+  // real browser. detectInApp() names the host app from the user
+  // agent ('' = a real browser).
+  function detectInApp(ua) {
+    ua = String(ua || '');
+    if (/Instagram/i.test(ua)) return 'instagram';
+    if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)) return 'facebook';
+    if (/TikTok|musical_ly|BytedanceWebview/i.test(ua)) return 'tiktok';
+    if (/Snapchat/i.test(ua)) return 'snapchat';
+    if (/Twitter/i.test(ua)) return 'twitter';
+    if (/;\s*wv\)/.test(ua)) return 'webview';
+    return '';
+  }
+  function installGuideText(ua) {
+    ua = String(ua || '');
+    if (/Android/i.test(ua)) return 'Want the app? Tap \u22EE \u2192 Open in Chrome \u2014 the install button lives there.';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'Want the app? Tap \u22EF \u2192 Open in Safari \u2014 the install button lives there.';
+    return 'Want the app? Tap \u22EF (or Share) \u2192 Open in Safari / Chrome \u2014 the install button lives there.';
+  }
+  var IN_APP = detectInApp(navigator.userAgent);
+  // The guide bar obeys the SAME gate rule as the sheet: it is only
+  // ever scheduled from scheduleInstall(), which flow() calls only
+  // from its unlocked branch, and tryShowGuide() re-checks that #site
+  // is visible - a visitor on the door-code or age screen never sees
+  // it. Dismissal is remembered for the session only.
+  var GUIDE_STAMP = 'usps-members-guide-dismissed';
+  var guideShown = false;
+  var guideTimer = null;
+  var guideRetries = 0;
+  function guideDismissed() {
+    try { return sessionStorage.getItem(GUIDE_STAMP) === '1'; } catch (e) { return false; }
+  }
+  function scheduleGuide() {
+    if (guideTimer || guideShown) return;
+    if (isInstalled() || guideDismissed()) return;
+    guideTimer = setTimeout(tryShowGuide, 3000);
+  }
+  function tryShowGuide() {
+    guideTimer = null;
+    if (guideShown || isInstalled() || guideDismissed()) return;
+    if (site.classList.contains('hidden')) return; // still gated - never show
+    if (!document.getElementById('modal').classList.contains('hidden')) {
+      if (guideRetries < 2) {
+        guideRetries++;
+        guideTimer = setTimeout(tryShowGuide, 6000);
+      }
+      return;
+    }
+    guideShown = true;
+    showGuide();
+  }
+  function showGuide() {
+    document.getElementById('install-guide-text').textContent =
+      installGuideText(navigator.userAgent);
+    document.getElementById('install-guide').classList.remove('hidden');
+  }
+  function closeGuide() {
+    try { sessionStorage.setItem(GUIDE_STAMP, '1'); } catch (e) {}
+    document.getElementById('install-guide').classList.add('hidden');
+  }
+  document.getElementById('install-guide-x').addEventListener('click', closeGuide);
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferredPrompt = e;
@@ -431,12 +518,15 @@
     closeInstall();
   });
   function scheduleInstall() {
+    // In-app WebView: the sheet can never work there - guide instead.
+    if (IN_APP) { scheduleGuide(); return; }
     if (installTimer || installShown) return;
     if (isInstalled() || installDismissedRecently()) return;
     installTimer = setTimeout(tryShowInstall, 5000);
   }
   function tryShowInstall() {
     installTimer = null;
+    if (IN_APP) return; // WebView - guide bar only, never the sheet
     if (installShown || isInstalled() || installDismissedRecently()) return;
     if (site.classList.contains('hidden')) return; // still gated - never show
     if (!document.getElementById('modal').classList.contains('hidden')) {

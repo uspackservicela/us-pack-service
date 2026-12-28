@@ -406,8 +406,15 @@
   </div>
 </div>
 
+<!-- INSTALL GUIDE BAR - in-app browsers only (WebViews can't install);
+     shown only after both gates, same rule as the install sheet -->
+<div class="install-guide hidden" id="install-guide" role="note">
+  <span class="install-guide-text" id="install-guide-text"></span>
+  <button class="install-guide-x" id="install-guide-x" aria-label="Dismiss">&times;</button>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

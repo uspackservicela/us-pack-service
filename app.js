@@ -300,7 +300,7 @@
     db.from('droplist').insert({ name: name, phone: phone }).then(function (r) {
       if (r.error) st.textContent = 'Could not join: ' + r.error.message;
       else {
-        st.textContent = 'You are on the list ✅ Drops hit your phone first.';
+        st.textContent = 'You are on the list ✅ Big drops get a personal text first.';
         document.getElementById('drop-name').value = '';
         document.getElementById('drop-phone').value = '';
       }

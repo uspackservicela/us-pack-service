@@ -281,6 +281,22 @@ button:disabled{opacity:.55}
   font-size:1.5rem; line-height:1; cursor:pointer; padding:2px 8px}
 .install-guide-x:hover{color:var(--text)}
 
+/* BACK-TO-TOP BUBBLE - dark circle, thin orange ring, drawn chevron.
+   Floats bottom-right, always clear of the bottom tab bar; when the
+   install guide bar is up it stacks above the bar (.above-guide is
+   toggled from app.js). app.js only shows it once the gates have
+   passed, so it never appears over the door-code or 21+ screens. */
+.top-bubble{position:fixed; right:14px; z-index:35;
+  bottom:calc(76px + env(safe-area-inset-bottom));
+  width:48px; height:48px; border-radius:50%; background:var(--panel);
+  border:2px solid var(--orange); color:var(--orange2);
+  display:flex; align-items:center; justify-content:center; cursor:pointer;
+  box-shadow:0 8px 22px rgba(0,0,0,.55); -webkit-tap-highlight-color:transparent;
+  opacity:0; transform:translateY(14px); pointer-events:none;
+  transition:opacity .25s ease, transform .25s ease, bottom .25s ease}
+.top-bubble.show{opacity:1; transform:translateY(0); pointer-events:auto}
+.top-bubble.above-guide{bottom:calc(134px + env(safe-area-inset-bottom))}
+
 /* admin accordions + item groups (v15) */
 .adm-head{cursor:pointer; display:flex; justify-content:space-between; align-items:center; -webkit-tap-highlight-color:transparent}
 .adm-chev{color:var(--orange); font-size:1.05rem; margin-left:10px}

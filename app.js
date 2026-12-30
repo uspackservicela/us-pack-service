@@ -1,5 +1,54 @@
 // US Pack Service — storefront logic (v2). Reads everything from YOUR Supabase project.
 (function () {
+  // ---------- wrong-repo tripwire + config guard ----------
+  // These files belong to ONE site. If they ever get uploaded into
+  // the apparel repo (or the config values were never filled in),
+  // a visitor must never see this shop's innards or a setup error:
+  // the page becomes a plain branded maintenance screen before
+  // anything renders and before any data call is made. Localhost
+  // and file:// previews never trip it, and neither does the
+  // owner's own ?preview=1 visit from the admin.
+  var SITE_ID = 'menu';
+  var SITE_HOST = 'us-pack-service.uspackservicela.workers.dev';
+  var OTHER_HOST = 'us-pack-service-apparel.uspackservicela.workers.dev';
+  function twIsLocal() {
+    var h = location.hostname || '';
+    return !h || h === 'localhost' || h === '127.0.0.1' || location.protocol === 'file:';
+  }
+  function twConfigOk() {
+    var c = window.USPS_CONFIG;
+    if (!c) return false;
+    var u = String(c.SUPABASE_URL || '');
+    var k = String(c.SUPABASE_ANON_KEY || '');
+    if (!u || !k) return false;
+    if (u.indexOf('PASTE') !== -1 || k.indexOf('PASTE') !== -1) return false;
+    return true;
+  }
+  function twMaintenance() {
+    document.title = 'US Pack Service';
+    if (document.documentElement) document.documentElement.style.background = '#0a0a0a';
+    if (!document.body) {
+      document.addEventListener('DOMContentLoaded', twMaintenance);
+      return;
+    }
+    document.body.style.margin = '0';
+    document.body.style.background = '#0a0a0a';
+    document.body.innerHTML =
+      '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0a0a;color:#f5f0e6;font-family:Inter,system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box;">' +
+        '<div>' +
+          '<div style="font-family:\'Luckiest Guy\',Impact,sans-serif;font-size:34px;letter-spacing:1px;margin-bottom:14px;">US PACK SERVICE</div>' +
+          '<p style="font-size:16px;line-height:1.5;margin:0 0 18px;">We\'re making a quick update \u2014 back in a few minutes.</p>' +
+          '<a href="https://instagram.com/uspackservicela" style="color:#ff8c1a;font-weight:700;text-decoration:none;">@uspackservicela on Instagram</a>' +
+        '</div>' +
+      '</div>';
+  }
+  if (!twIsLocal() && !/[?&]preview=1/.test(location.search)) {
+    if (location.hostname === OTHER_HOST || !twConfigOk()) {
+      twMaintenance();
+      return;
+    }
+  }
+
   var gate = document.getElementById('age-gate');
   var site = document.getElementById('site');
 
@@ -497,7 +546,7 @@
   }
   document.getElementById('rev-submit').addEventListener('click', function () {
     var st = document.getElementById('rev-status');
-    if (!db) { st.textContent = 'Store is not connected yet.'; return; }
+    if (!db) { st.textContent = 'Could not submit \u2014 try again in a moment.'; return; }
     var name = document.getElementById('rev-name').value.trim();
     var text = document.getElementById('rev-text').value.trim();
     if (!name || !text) { st.textContent = 'Add your name and your story first.'; return; }
@@ -517,7 +566,7 @@
   // ---------- drop list ----------
   document.getElementById('drop-submit').addEventListener('click', function () {
     var st = document.getElementById('drop-status');
-    if (!db) { st.textContent = 'Store is not connected yet.'; return; }
+    if (!db) { st.textContent = 'Could not submit \u2014 try again in a moment.'; return; }
     var phone = document.getElementById('drop-phone').value.trim();
     var name = document.getElementById('drop-name').value.trim();
     if (!phone) { st.textContent = 'Add your phone number first.'; return; }
@@ -847,8 +896,9 @@
 
   // ---------- load data ----------
   if (!db) {
-    document.getElementById('cat-tiles').innerHTML =
-      '<p class="empty">Store is not connected yet — the owner needs to finish setup (see README).</p>';
+    // No usable config. On a real host the tripwire above has
+    // already swapped in the maintenance screen, so this is only
+    // the localhost / preview path: show the gate, say nothing.
     gate.classList.remove('hidden');
     wireSmsLinks(); saveCart(); return;
   }

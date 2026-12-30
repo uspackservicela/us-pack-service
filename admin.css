@@ -88,6 +88,13 @@
   background:#444;color:#eee;font-weight:900;
   font-size:10px;letter-spacing:.09em;padding:4px 7px;border-radius:999px;text-transform:uppercase}
 .pcard-tag.tag-hidden{background:#fff;color:#111}
+.pcard-fav{position:absolute;right:6px;bottom:6px;z-index:4;width:38px;height:38px;
+  border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(0,0,0,.55);
+  color:#fff;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;padding:0;font-family:inherit}
+.pcard-fav.on{color:#ffb020;border-color:#ffb020;background:rgba(0,0,0,.7);
+  text-shadow:0 0 8px rgba(255,176,32,.6)}
+.pcard-fav:active{transform:scale(.92)}
 .admin-item.is-hidden .pcard-photo img,
 .admin-item.is-hidden .pcard-photo video{opacity:.45}
 .admin-item.is-sold .pcard-name{color:var(--muted)}

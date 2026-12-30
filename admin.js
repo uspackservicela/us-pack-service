@@ -1104,7 +1104,8 @@
   function visibleItems() {
     var items = window._items || [];
     return items.filter(function (i) {
-      if (itemFilter === 'none') { if (catOf(i)) return false; }
+      if (itemFilter === 'favorites') { if (!i.is_favorite) return false; }
+      else if (itemFilter === 'none') { if (catOf(i)) return false; }
       else if (itemFilter !== 'all' && String(i.category_id || '') !== String(itemFilter)) return false;
       if (itemSearch && String(i.name || '').toLowerCase().indexOf(itemSearch) === -1) return false;
       return true;
@@ -1118,7 +1119,9 @@
     var box = document.getElementById('items-filter');
     if (!box) return;
     var items = window._items || [];
-    var defs = [{ v: 'all', label: 'All', n: items.length }].concat(cats.map(function (c) {
+    var favN = items.filter(function (i) { return i.is_favorite; }).length;
+    var defs = [{ v: 'all', label: 'All', n: items.length },
+      { v: 'favorites', label: '★ Favorites', n: favN }].concat(cats.map(function (c) {
       return {
         v: String(c.id), label: (c.emoji ? c.emoji + ' ' : '') + c.name,
         n: items.filter(function (i) { return String(i.category_id || '') === String(c.id); }).length
@@ -1165,6 +1168,7 @@
         (isStagedItem(i) ? '<span class="pcard-pill">In draft</span>' : '') +
         (i.sold_out ? '<span class="pcard-tag">Sold out</span>' : '') +
         (i.hidden ? '<span class="pcard-tag tag-hidden">Hidden</span>' : '') +
+        '<button type="button" class="pcard-fav' + (i.is_favorite ? ' on' : '') + '" data-fav-toggle="' + i.id + '" aria-pressed="' + (i.is_favorite ? 'true' : 'false') + '" aria-label="' + (i.is_favorite ? 'Remove ' : 'Add ') + esc(i.name) + (i.is_favorite ? ' from' : ' to') + ' Customer Favorites" title="Customer Favorite">' + (i.is_favorite ? '&#9733;' : '&#9734;') + '</button>' +
         '</div>' +
         '<div class="pcard-main">' +
         '<div class="pcard-info"><strong class="pcard-name">' + esc(i.name) + '</strong>' +
@@ -1184,7 +1188,9 @@
     }).join('') || ('<p class="note">' + (all.length
       ? (itemSearch
         ? 'No items match "' + esc(itemSearch) + '".'
-        : 'Nothing in this category yet.')
+        : (itemFilter === 'favorites'
+          ? 'No Customer Favorites yet — tap the ☆ on any item to add it here.'
+          : 'Nothing in this category yet.'))
       : 'No items yet — add your first one with the Add an item button.') + '</p>');
   }
   function applyVisibleOrder(newVis) {
@@ -1288,8 +1294,11 @@
   }
 
   // ---------- quick actions on the grid cards ----------
-  // Sold out / Hidden flip straight from a card, no editor: the
-  // flip stages into the draft like every other item change.
+  // Sold out / Hidden / Customer Favorite flip straight from a
+  // card, no editor: the flip stages into the draft like every
+  // other item change. The star on each card photo is the
+  // favorites manager - the ★ Favorites chip above the grid
+  // lists exactly the favorited set.
   function rowFromItem(it) {
     var row = {};
     Object.keys(it).forEach(function (k) {
@@ -1322,7 +1331,9 @@
     renderDraftBar();
     var what = key === 'sold_out'
       ? (val ? 'marked SOLD OUT' : 'back on sale')
-      : (val ? 'hidden' : 'visible again');
+      : key === 'is_favorite'
+        ? (val ? 'added to Customer Favorites' : 'removed from Customer Favorites')
+        : (val ? 'hidden' : 'visible again');
     say('"' + it.name + '" is ' + what + ' in your draft — Publish to make it live.');
   }
   // Duplicate stages a copy as a brand-new draft item at the end
@@ -1412,6 +1423,8 @@
     if (soldT) { stageFlag(soldT.getAttribute('data-sold-toggle'), 'sold_out'); return; }
     var hideT = e.target.closest('[data-hide-toggle]');
     if (hideT) { stageFlag(hideT.getAttribute('data-hide-toggle'), 'hidden'); return; }
+    var favT = e.target.closest('[data-fav-toggle]');
+    if (favT) { stageFlag(favT.getAttribute('data-fav-toggle'), 'is_favorite'); return; }
     var dup = e.target.closest('[data-dup]');
     if (dup) { duplicateItem(dup.getAttribute('data-dup')); return; }
     var del = e.target.closest('[data-del]');

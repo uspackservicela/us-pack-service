@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+/* appearance: the visitor's stored choice, else their device
+   light/dark setting - set on <html> before first paint so the
+   shop never flashes the wrong theme. Auto is the default. */
+(function(){var d='dark';try{var t=localStorage.getItem('usps-theme');if(t==='light'||t==='dark'){d=t;}else if(window.matchMedia){d=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}}catch(e){}document.documentElement.setAttribute('data-theme',d);})();
+</script>
 <title>US Pack Service — All Packs Land</title>
 <meta name="description" content="US Pack Service | LA. By referral only. All packs land.">
 <link rel="icon" href="icon-192.png">
@@ -15,7 +21,7 @@
 <meta name="apple-mobile-web-app-title" content="USPS">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 
@@ -312,6 +318,16 @@
       </p>
       <p class="status" id="prof-status"></p>
     </div>
+    <h3 class="sub-head">Appearance</h3>
+    <div class="theme-row">
+      <span class="theme-row-label">🌓 Theme</span>
+      <div class="theme-seg" role="group" aria-label="Appearance">
+        <button type="button" data-theme-choice="auto">Auto</button>
+        <button type="button" data-theme-choice="light">Light</button>
+        <button type="button" data-theme-choice="dark">Dark</button>
+      </div>
+    </div>
+    <p class="note">Auto follows your device's light / dark setting, including its schedule.</p>
     <h3 class="sub-head">Quick Actions</h3>
     <div class="actions">
       <button class="action" data-nav="cart"><span class="a-icon">⚙️</span><span><strong>View Cart</strong><small>Check your current orders</small></span><span class="arrow">→</span></button>
@@ -421,6 +437,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

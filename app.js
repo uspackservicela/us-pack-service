@@ -115,7 +115,8 @@
   // direction is decided from its first real movement: a sideways
   // swipe is never a pull. The gesture stands down completely while
   // either gate screen is up or the item modal is open, and pulls
-  // that start inside a fixed overlay or a scrollable sub-area are
+  // that start inside a fixed overlay or a scrollable sub-area -
+  // a vertical scroller, or a horizontal rail/gallery - are
   // ignored, so normal use is never hijacked.
   (function () {
     var THRESHOLD = 72;
@@ -136,6 +137,7 @@
         if (s.position === 'fixed') return true;
         if ((s.overflowY === 'auto' || s.overflowY === 'scroll') &&
             el.scrollHeight > el.clientHeight) return true;
+        if (s.overflowX === 'auto' || s.overflowX === 'scroll') return true;
         el = el.parentElement;
       }
       return false;
@@ -488,6 +490,29 @@
 
   // ---------- item cards + modal ----------
   var modalItem = null, modalQty = 1;
+  // Item-to-item navigation inside the modal: the sequence is the
+  // rendered order of the grid the shopper opened the item from
+  // (Fresh Drops, a category, search results, favorites), captured
+  // at the tap. The arrows step through it without closing the
+  // modal; the ends stop (no wrap) and a one-item grid shows no
+  // arrows at all.
+  var modalSeq = null, modalSeqIdx = -1;
+  function seqFromCard(c) {
+    var box = c.closest('.grid');
+    if (!box) return null;
+    var out = [];
+    box.querySelectorAll('[data-item]').forEach(function (el) {
+      var m = ITEMS.filter(function (i) { return i.id === el.getAttribute('data-item'); })[0];
+      if (m && out.indexOf(m) === -1) out.push(m);
+    });
+    return out.length ? out : null;
+  }
+  function goItem(d) {
+    if (!modalSeq || modalSeq.length < 2) return;
+    var n = modalSeqIdx + d;
+    if (n < 0 || n >= modalSeq.length) return; // ends stop - no wrap-around
+    openModal(modalSeq[n], modalSeq);
+  }
   function mediaOf(item) {
     if (item.media && item.media.length) return item.media;
     var m = [];
@@ -513,8 +538,11 @@
       '<div class="card-body"><div class="card-name">' + esc(item.name) + '</div>' +
       (item.price ? '<div class="card-price">' + esc(item.price) + '</div>' : '') + '</div></div>';
   }
-  function openModal(item) {
+  function openModal(item, seq) {
     if (!item || isHidden(item)) return; // a hidden item never opens
+    modalSeq = (seq && seq.length) ? seq : [item];
+    modalSeqIdx = modalSeq.indexOf(item);
+    if (modalSeqIdx === -1) { modalSeq = [item]; modalSeqIdx = 0; }
     modalItem = item; modalQty = 1;
     document.getElementById('qty').textContent = '1';
     document.getElementById('modal-status').textContent = '';
@@ -530,7 +558,15 @@
     for (var di = 0; di < mediaCount; di++) dots += '<span class="mdot' + (di === 0 ? ' on' : '') + '"></span>';
     document.getElementById('modal-media').innerHTML =
       '<div class="mtrack" id="mtrack">' + slides + '</div>' +
+      (modalSeq.length > 1 ? '<button class="mitemnav prev" id="mitem-prev" aria-label="Previous item"' +
+               (modalSeqIdx <= 0 ? ' disabled' : '') + '>&#8249;</button>' +
+               '<button class="mitemnav next" id="mitem-next" aria-label="Next item"' +
+               (modalSeqIdx >= modalSeq.length - 1 ? ' disabled' : '') + '>&#8250;</button>' : '') +
       (mediaCount > 1 ? '<div class="mdots" id="mdots">' + dots + '</div><div class="mhint">&#8249; swipe &#8250;</div>' : '');
+    var itemPrev = document.getElementById('mitem-prev');
+    var itemNext = document.getElementById('mitem-next');
+    if (itemPrev) itemPrev.addEventListener('click', function () { goItem(-1); });
+    if (itemNext) itemNext.addEventListener('click', function () { goItem(1); });
     if (mediaCount > 1) {
       var track = document.getElementById('mtrack');
       track.addEventListener('scroll', function () {
@@ -549,13 +585,26 @@
     document.getElementById('modal-add').textContent = item.sold_out ? 'SOLD OUT' : 'ADD TO CART';
     document.getElementById('modal-add').disabled = !!item.sold_out;
     document.getElementById('modal').classList.remove('hidden');
+    // Every open (first tap or an item-to-item step) starts at the
+    // top of the card with the first photo showing.
+    var mcard = document.querySelector('#modal .modal-card');
+    if (mcard) mcard.scrollTop = 0;
   }
   document.addEventListener('click', function (e) {
     var c = e.target.closest('[data-item]');
     if (c) {
       var it = ITEMS.filter(function (i) { return i.id === c.getAttribute('data-item'); })[0];
-      if (it) openModal(it);
+      if (it) openModal(it, seqFromCard(c));
     }
+  });
+  // Desktop keyboards: left/right arrows step through the same
+  // sequence while the modal is up; typing keeps them.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    if (document.getElementById('modal').classList.contains('hidden')) return;
+    goItem(e.key === 'ArrowLeft' ? -1 : 1);
   });
   function closeModal() {
     var mv = document.querySelector('#modal-media video');

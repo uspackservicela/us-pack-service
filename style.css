@@ -159,6 +159,12 @@ button:disabled{opacity:.5}
 .section-head.row{display:flex; align-items:center; gap:10px}
 .pill{background:var(--pill-bg); color:var(--pill-text); font-size:.75rem; font-weight:800; padding:4px 10px; border-radius:999px}
 .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px}
+/* small phones: at 360px wide the 160px minimum can't fit two
+   across the padded view (328px), so the grid collapsed to one
+   long single file. A 150px minimum restores the two columns
+   390px phones already had; at 390/412 the column count and the
+   1fr card widths come out identical to before. */
+@media(max-width:480px){.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
 .cat-tiles{display:grid; grid-template-columns:1fr 1fr; gap:12px}
 .cat-tile{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px 12px;
   color:var(--text); cursor:pointer; display:flex; flex-direction:column; gap:5px; align-items:center; font-family:inherit}
@@ -254,6 +260,17 @@ textarea{min-height:70px; resize:vertical}
   border:none; width:36px; height:36px; border-radius:50%; font-size:1rem; cursor:pointer}
 .modal-body{padding:16px}
 .modal-body h3{font-size:1.25rem}
+#modal-media{position:relative}
+/* item-to-item arrows: same dark circles as the modal close,
+   parked on the photo's top edge (previous at the left corner,
+   next beside the close) so they cost the card no height at all.
+   At the ends of the list the arrow dims and stops. */
+.mitemnav{position:absolute; top:10px; z-index:3; width:36px; height:36px; border-radius:50%;
+  border:none; background:rgba(0,0,0,.6); color:#fff; font-size:1rem; cursor:pointer;
+  display:flex; align-items:center; justify-content:center}
+.mitemnav.prev{left:10px}
+.mitemnav.next{right:56px}
+.mitemnav:disabled{opacity:.35; cursor:default}
 
 /* FOOTER + TAB BAR */
 footer{text-align:center; color:var(--desc); padding:30px 16px 26px; border-top:1px solid var(--line); margin-top:30px}
@@ -398,3 +415,30 @@ button:disabled{opacity:.55}
 .theme-seg button{background:transparent; border:none; color:var(--muted); font-family:inherit;
   font-weight:800; font-size:.85rem; padding:7px 13px; border-radius:999px; cursor:pointer}
 .theme-seg button.on{background:var(--orange); color:#1a0e00}
+
+/* ---------- desktop tier (>=1024px) ----------
+   The phone stylesheet had no breakpoints at all: on a desktop
+   the 980px column just centered and everything in it kept its
+   phone sizes. This layer widens the column to 1200px, scales
+   the headline type up, takes the category tiles and the promise
+   grid four across, and re-docks the tab bar as a centered,
+   capped desktop dock (same bottom position, same tabs - the
+   fixed bar's DOM and JS are untouched). The gates and the modal
+   already read deliberate on a big screen and are not touched.
+   Everything below 1024px renders exactly as before. */
+@media(min-width:1024px){
+  .view{max-width:1200px; padding:24px}
+  .view > h2{font-size:2rem}
+  .section-head h2{font-size:1.8rem}
+  .section-head p{font-size:1rem}
+  .welcome-card{padding:38px 24px}
+  .welcome-card h1{font-size:3.2rem}
+  .promise h2, .stats h2{font-size:1.7rem}
+  .newdrops-banner h2{font-size:1.8rem}
+  .cat-tiles{grid-template-columns:repeat(4,1fr)}
+  .promise-grid{grid-template-columns:repeat(4,1fr)}
+  .cta-stack{grid-template-columns:1fr 1fr}
+  .values{grid-template-columns:1fr 1fr}
+  .tabbar{left:50%; right:auto; transform:translateX(-50%); width:100%; max-width:600px;
+    border:1px solid var(--line); border-bottom:none; border-radius:20px 20px 0 0}
+}

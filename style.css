@@ -297,6 +297,15 @@ button:disabled{opacity:.55}
 .top-bubble.show{opacity:1; transform:translateY(0); pointer-events:auto}
 .top-bubble.above-guide{bottom:calc(134px + env(safe-area-inset-bottom))}
 
+/* OWNER PREVIEW BAR - only exists on the owner's own ?preview=1
+   visit (app.js creates it when an admin draft is being previewed).
+   Rides just above the bottom tab bar; never shown to visitors. */
+.preview-bar{position:fixed; left:0; right:0; z-index:35;
+  bottom:calc(64px + env(safe-area-inset-bottom)); background:var(--orange);
+  color:#1a0e00; font-weight:800; text-align:center; padding:10px 14px;
+  font-size:.92rem; box-shadow:0 -8px 22px rgba(0,0,0,.5)}
+.preview-bar a{color:#1a0e00; text-decoration:underline; margin-left:12px}
+
 /* admin accordions + item groups (v15) */
 .adm-head{cursor:pointer; display:flex; justify-content:space-between; align-items:center; -webkit-tap-highlight-color:transparent}
 .adm-chev{color:var(--orange); font-size:1.05rem; margin-left:10px}

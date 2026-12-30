@@ -1,0 +1,167 @@
+/* US Pack Service - MENU admin redesign.
+   Loaded by admin.html AFTER style.css: everything here is admin-only.
+   The storefront never loads this file. Dark theme, on the menu's own
+   colors. Phone-first: a photo grid of items, a slide-over item
+   editor, switches instead of dropdowns, and the draft bar pinned
+   on screen. */
+
+/* room at the bottom so the pinned draft bar never covers content */
+.admin-wrap{padding-bottom:190px}
+
+/* ---------- draft bar: pinned to the bottom of the screen ---------- */
+#draft-bar{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0;
+  background:var(--panel);border-top:3px solid var(--orange);
+  padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+  box-shadow:0 -6px 24px rgba(0,0,0,.55)}
+#draft-status{font-weight:800;margin:0 0 4px;color:var(--orange2)}
+#draft-bar .btn{margin:2px 4px 2px 0}
+
+/* ---------- dashboard shortcuts ---------- */
+.dash{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin:16px 0 4px}
+.dash-cell{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:10px 14px;display:flex;flex-direction:column;gap:2px;cursor:pointer;min-width:86px}
+.dash-cell:hover{border-color:var(--orange)}
+.dash-num{font-weight:900;font-size:22px;line-height:1;color:var(--orange2)}
+.dash-label{font-size:11px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--muted)}
+.dash-view{margin-left:auto;align-self:center;font-weight:900;font-size:13px;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--orange2);text-decoration:none}
+
+/* ---------- top-level tabs ---------- */
+.tabbar{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 18px;
+  position:sticky;top:0;z-index:30;background:var(--bg);padding:8px 0}
+.tab-btn{font-family:inherit;font-weight:900;letter-spacing:.07em;
+  text-transform:uppercase;font-size:13px;padding:11px 16px;border-radius:999px;
+  border:2px solid var(--orange);background:var(--panel);color:var(--text);cursor:pointer}
+.tab-btn.on{background:linear-gradient(180deg,var(--orange2),var(--orange));color:#1a0e00;border-color:transparent}
+.tab-btn:active{transform:scale(.97)}
+
+/* ---------- collapsible sections (Site / Reviews / Apparel tabs) ---------- */
+.admin-sec{margin:0}
+.sec-toggle{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sec-toggle::after{content:'\25BE';flex:0 0 auto;font-size:15px;color:var(--orange)}
+.admin-sec.closed .sec-toggle::after{transform:rotate(-90deg)}
+.admin-sec.closed .sec-body{display:none}
+.sec-toggle:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.sec-flash{animation:secflash 1.5s ease}
+@keyframes secflash{0%,60%{outline:3px solid var(--orange);outline-offset:3px}100%{outline:3px solid transparent;outline-offset:3px}}
+
+/* ---------- items: header + search ---------- */
+.pieces-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pieces-head h2{margin:0}
+#items-search{margin:10px 0 4px}
+
+/* ---------- chips ---------- */
+.chip-row{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.chip{font-family:inherit;font-weight:700;font-size:13px;letter-spacing:.04em;
+  padding:8px 13px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);color:var(--text);cursor:pointer}
+.chip .cnt{color:var(--orange);font-weight:900}
+.chip.on{background:var(--orange);color:#1a0e00;border-color:var(--orange)}
+.chip.on .cnt{color:#1a0e00}
+.chip:active{transform:scale(.97)}
+
+/* ---------- items: the photo grid ---------- */
+.items-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+@media(min-width:680px){.items-grid{grid-template-columns:1fr 1fr 1fr}}
+.items-grid .admin-item{display:flex;flex-direction:column;align-items:stretch;
+  justify-content:flex-start;padding:0;margin:0;overflow:hidden;
+  background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.pcard-photo{position:relative;aspect-ratio:1/1;background:#1d1d1d;cursor:pointer}
+.pcard-photo img,.pcard-photo video{width:100%;height:100%;object-fit:cover;display:block}
+.pcard-nophoto{width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:12px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--muted);padding:10px;text-align:center}
+.pcard-photo .drag-handle{position:absolute;top:6px;left:6px;z-index:3;
+  background:rgba(10,10,10,.85);border:1px solid var(--line);color:var(--text);
+  border-radius:8px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;
+  font-size:17px;touch-action:none;-webkit-touch-callout:none;user-select:none;cursor:grab}
+.pcard-pill{position:absolute;top:6px;right:6px;z-index:3;pointer-events:none;
+  background:var(--orange);color:#1a0e00;font-weight:900;
+  font-size:10px;letter-spacing:.09em;padding:4px 7px;border-radius:999px;text-transform:uppercase}
+.pcard-tag{position:absolute;left:6px;bottom:6px;z-index:3;pointer-events:none;
+  background:#444;color:#eee;font-weight:900;
+  font-size:10px;letter-spacing:.09em;padding:4px 7px;border-radius:999px;text-transform:uppercase}
+.pcard-tag.tag-hidden{background:#fff;color:#111}
+.admin-item.is-hidden .pcard-photo img,
+.admin-item.is-hidden .pcard-photo video{opacity:.45}
+.admin-item.is-sold .pcard-name{color:var(--muted)}
+.pcard-info{padding:10px 10px 2px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.pcard-name{font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.pcard-price{font-weight:900;font-size:14px;color:var(--orange2)}
+.pcard-actions{display:flex;gap:6px;align-items:center;padding:8px 10px 4px;flex-wrap:wrap}
+.pcard-moves{margin-left:auto;display:flex;gap:6px}
+.move-btn{font-family:inherit;font-weight:900;font-size:15px;line-height:1;
+  width:32px;height:32px;border-radius:50%;border:1px solid var(--line);
+  background:#0f0f0f;color:var(--text);cursor:pointer}
+.move-btn:active{background:#221503}
+.move-btn:disabled{opacity:.3;cursor:default}
+.pcard-quick{display:flex;gap:6px;flex-wrap:wrap;padding:4px 10px 10px}
+.qbtn{font-family:inherit;font-weight:800;font-size:11px;letter-spacing:.05em;
+  text-transform:uppercase;padding:8px 10px;border-radius:999px;border:2px solid var(--orange);
+  background:transparent;color:var(--text);cursor:pointer}
+.qbtn.on{background:var(--orange);color:#1a0e00}
+.qbtn:active{transform:scale(.96)}
+.btn.armed,.qbtn.armed{background:#a33 !important;border-color:#a33 !important;color:#fff !important}
+
+/* ---------- item editor: slide-over sheet ---------- */
+.sheet-scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:75}
+.editor-sheet{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);
+  background:var(--bg);z-index:80;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  box-shadow:-8px 0 30px rgba(0,0,0,.6);
+  transform:translateX(0);transition:transform .25s ease,visibility .25s}
+.editor-sheet.sheet-closed{transform:translateX(106%);visibility:hidden;pointer-events:none}
+.sheet-head{position:sticky;top:0;z-index:2;background:var(--panel);
+  display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;
+  border-bottom:3px solid var(--orange)}
+.sheet-head h2{color:var(--orange2);margin:0;font-size:16px;min-width:0;overflow-wrap:anywhere}
+.sheet-body{padding:14px}
+.sheet-body .panel{border:0;padding:0;background:transparent}
+.form-group{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:6px 14px 14px;margin-bottom:14px}
+.form-group>h3{font-family:'Luckiest Guy',Impact,sans-serif;font-weight:400;text-transform:uppercase;
+  font-size:14px;letter-spacing:.03em;margin:10px 0 2px;color:var(--orange2)}
+.form-group .note{margin-top:6px}
+
+/* ---------- media thumbnails ---------- */
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.thumb{position:relative;width:74px;height:74px;border:1px solid var(--line);border-radius:10px;
+  overflow:visible;background:#1d1d1d;touch-action:none;-webkit-touch-callout:none;
+  -webkit-user-select:none;user-select:none;cursor:grab}
+.thumb img,.thumb video{width:100%;height:100%;object-fit:cover;border-radius:10px;display:block}
+.thumb .thumb-vid{width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  font-size:24px;background:#222;border-radius:10px}
+.thumb button{position:absolute;top:-9px;right:-9px;width:23px;height:23px;border-radius:50%;border:none;
+  background:#e5484d;color:#fff;font-weight:700;line-height:1;cursor:pointer;z-index:2}
+.thumb .thumb-tag{position:absolute;left:0;bottom:0;background:var(--orange);color:#1a0e00;
+  font-size:9px;font-weight:900;letter-spacing:.07em;padding:2px 6px;border-radius:0 8px 0 10px}
+
+/* ---------- photo center (focal) ---------- */
+.focal-frame{position:relative;width:190px;max-width:100%;aspect-ratio:1/1;overflow:hidden;
+  border:1px solid var(--line);border-radius:12px;cursor:crosshair;background:#1d1d1d}
+.focal-frame img{width:100%;height:100%;object-fit:cover;display:block}
+.focal-dot{position:absolute;width:20px;height:20px;border:3px solid var(--orange);
+  border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
+  box-shadow:0 0 0 2px rgba(0,0,0,.45)}
+
+/* ---------- switches (yes/no fields) ---------- */
+.check{display:flex;align-items:center;gap:10px;cursor:pointer;
+  font-size:14px;font-weight:700;margin:12px 0;color:var(--text)}
+.check input[type="checkbox"]{-webkit-appearance:none;appearance:none;
+  width:46px;height:26px;flex:0 0 auto;margin:0;padding:0;
+  border:2px solid var(--line);border-radius:999px;background:#0f0f0f;
+  position:relative;cursor:pointer;transition:background .15s,border-color .15s}
+.check input[type="checkbox"]::after{content:'';position:absolute;top:2px;left:2px;
+  width:18px;height:18px;border-radius:50%;background:var(--muted);
+  transition:left .15s,background .15s}
+.check input[type="checkbox"]:checked{background:var(--orange);border-color:var(--orange)}
+.check input[type="checkbox"]:checked::after{left:22px;background:#fff}
+
+/* ---------- save message under the save button ---------- */
+.save-msg{font-weight:700;font-size:15px;margin:10px 0 0;min-height:20px;color:var(--orange2)}
+.save-msg.err{color:#ff8a8a}
+.save-msg.ok{color:#4ade80}
+
+/* drop list rows (kept from the old admin look) */
+.row-item{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  border-bottom:1px solid var(--line);padding:9px 0}
+.row-item:last-child{border-bottom:none}

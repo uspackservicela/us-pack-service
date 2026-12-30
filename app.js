@@ -2,10 +2,88 @@
 (function () {
   var gate = document.getElementById('age-gate');
   var site = document.getElementById('site');
+
+  // ---------- owner preview (admin draft) ----------
+  // The owner edits items in the admin into a draft (localStorage,
+  // this same phone) and opens the menu with ?preview=1 to see it
+  // before publishing. When the flag is set AND a non-empty draft
+  // exists, this visit is a PREVIEW: the door-code and 21+ gates
+  // step aside for the owner (his own device, his own draft), the
+  // items render from the draft merged over the live rows, and a
+  // PREVIEW bar rides above the tab bar. Without the flag the
+  // draft is ignored completely - the gates and the shop behave
+  // exactly as they always have for everyone, the owner included.
+  var DRAFT_KEY = 'usps-menu-draft-v1';
+  var previewDraft = null;
+  try {
+    if (/[?&]preview=1/.test(location.search)) {
+      var pd = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      if (pd && ((pd.inserts && pd.inserts.length) ||
+          (pd.deletes && pd.deletes.length) ||
+          (pd.upserts && Object.keys(pd.upserts).length) || pd.order)) {
+        previewDraft = pd;
+      }
+    }
+  } catch (e) {}
+  var PREVIEW = !!previewDraft;
+  function mergeDraftItems(rows) {
+    var del = {};
+    (previewDraft.deletes || []).forEach(function (id) { del[String(id)] = true; });
+    var ups = previewDraft.upserts || {};
+    var out = [];
+    (rows || []).forEach(function (it) {
+      if (del[String(it.id)]) return;
+      out.push(ups[String(it.id)] || it);
+    });
+    (previewDraft.inserts || []).forEach(function (r) { out.push(r); });
+    if (previewDraft.order) {
+      var pos = {}, fb = {};
+      previewDraft.order.forEach(function (id, i) { pos[String(id)] = i; });
+      out.forEach(function (it, i) { fb[String(it.id)] = i; });
+      out.sort(function (a, b) {
+        var pa = String(a.id) in pos ? pos[String(a.id)] : 100000 + fb[String(a.id)];
+        var pb = String(b.id) in pos ? pos[String(b.id)] : 100000 + fb[String(b.id)];
+        return pa - pb;
+      });
+      // The sections below order by the sort field, so keep it in
+      // step with the staged order (in-memory only - never saved).
+      out.forEach(function (it, i) { it.sort = (i + 1) * 10; });
+    }
+    return out;
+  }
+  // The owner's Hide switch (admin) flags an item hidden: it stays
+  // in the database but must never reach the menu. Every surface
+  // renders from ITEMS, and ITEMS only ever holds visible items -
+  // rows are filtered where they land in the load below, so the
+  // category tiles and counts, the Fresh / Trending / Favorites
+  // sections, category pages, search, cart and the modal all agree
+  // without each renderer having to re-check. Items saved before
+  // the hidden column existed have no flag at all and render
+  // exactly as they always did.
+  function isHidden(item) {
+    return !!item && !!item.hidden;
+  }
+  function visibleItems(rows) {
+    return (rows || []).filter(function (i) { return !isHidden(i); });
+  }
+  if (PREVIEW) {
+    var pb = document.createElement('div');
+    pb.className = 'preview-bar';
+    pb.innerHTML = 'Preview — not live <a href="index.html">See the real menu</a>';
+    document.body.appendChild(pb);
+  }
   // Gate order: door code FIRST (stealth — a random visitor only sees an
   // invite-only code prompt), the 21+ check only appears after the code.
   function flow() {
     var dg = document.getElementById('door-gate');
+    if (PREVIEW) {
+      // Owner preview: the gates step aside and the shop shows.
+      // No install sheet / guide is scheduled in preview - those
+      // are for visitors, and they re-check the gates anyway.
+      dg.classList.add('hidden'); gate.classList.add('hidden'); site.classList.remove('hidden');
+      updateTopBubble();
+      return;
+    }
     var needDoor = !doorPassed();
     if (needDoor) {
       gate.classList.add('hidden'); site.classList.add('hidden'); dg.classList.remove('hidden');
@@ -186,12 +264,18 @@
     var video = media.some(function (m) { return m.t === 'vid'; }) ? '<span class="tag video">🎬 Video</span>' : '';
     var firstImg = media.filter(function (m) { return m.t === 'img'; })[0];
     var cover = item.photo_url || (firstImg ? firstImg.u : '');
-    var photo = cover ? '<img src="' + esc(cover) + '" alt="">' : '<div class="no-photo">📦</div>';
+    // A focal set on the item itself in the admin ("X% Y%") tells
+    // the card crop where to center; anything unset crops from
+    // the middle, as before.
+    var focal = item.focal ? String(item.focal).trim() : '';
+    var photo = cover ? '<img src="' + esc(cover) + '" alt=""' +
+      (focal ? ' style="object-position:' + esc(focal) + '"' : '') + '>' : '<div class="no-photo">📦</div>';
     return '<div class="card" data-item="' + item.id + '">' + tags + video + photo +
       '<div class="card-body"><div class="card-name">' + esc(item.name) + '</div>' +
       (item.price ? '<div class="card-price">' + esc(item.price) + '</div>' : '') + '</div></div>';
   }
   function openModal(item) {
+    if (!item || isHidden(item)) return; // a hidden item never opens
     modalItem = item; modalQty = 1;
     document.getElementById('qty').textContent = '1';
     document.getElementById('modal-status').textContent = '';
@@ -636,7 +720,12 @@
     db.from('reviews').select('*').order('created_at', { ascending: false })
   ]).then(function (res) {
     CATS = res[0].data || [];
-    ITEMS = res[1].data || [];
+    // Hidden items are filtered where the rows land (see the note
+    // at the top); in preview the admin draft is merged over the
+    // live rows first, and the filter applies to the merged list,
+    // so a piece staged hidden disappears and one staged back to
+    // visible reappears.
+    ITEMS = visibleItems(PREVIEW ? mergeDraftItems(res[1].data || []) : (res[1].data || []));
     SETTINGS = res[2].data || {};
     var faqs = res[3].data || [];
     var reviews = res[4].data || [];

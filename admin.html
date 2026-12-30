@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="admin.css?v=1">
 </head>
 <body style="padding-bottom:0">
 <div class="admin-wrap">
@@ -30,40 +31,48 @@
   </div>
 
   <div id="admin-panel" class="hidden">
+    <div class="dash" id="dash">
+      <div class="dash-cell" data-goto-tab="items" role="button" tabindex="0"><span class="dash-num" id="dash-items">-</span><span class="dash-label">Items</span></div>
+      <div class="dash-cell" data-goto-tab="reviews" role="button" tabindex="0"><span class="dash-num" id="dash-reviews">-</span><span class="dash-label">Stories waiting</span></div>
+      <div class="dash-cell" data-goto-tab="droplist" role="button" tabindex="0"><span class="dash-num" id="dash-drops">-</span><span class="dash-label">Drop list</span></div>
+      <div class="dash-cell" data-goto-tab="site" role="button" tabindex="0"><span class="dash-num" id="dash-cats">-</span><span class="dash-label">Categories</span></div>
+      <a class="dash-view" href="index.html" target="_blank" rel="noopener">View site</a>
+    </div>
+    <div id="draft-bar" class="hidden">
+      <p id="draft-status"></p>
+      <p class="note" style="margin:0 0 8px">Your item changes are being kept in a draft on this phone — the live menu does not change until you publish. Preview shows you the menu exactly as it will look (it skips the door code, just for you).</p>
+      <button class="btn btn-small" id="draft-publish">Publish — make it live</button>
+      <button class="btn btn-small btn-ghost" id="draft-preview">Preview</button>
+      <button class="btn btn-small btn-ghost" id="draft-discard">Discard draft</button>
+    </div>
     <p class="status" id="status"></p>
     <button class="btn btn-small" id="logout-btn">Log out</button>
 
-    <h2>➕ ADD / EDIT ITEM</h2>
-    <div class="panel">
-      <input type="hidden" id="item-id">
-      <label>Item name</label>
-      <input id="item-name" placeholder="e.g. Blue Dream — 1oz">
-      <label>Price (write it how you want it shown)</label>
-      <input id="item-price" placeholder="e.g. $120">
-      <label>Details</label>
-      <textarea id="item-details" placeholder="Size, flavor, notes..."></textarea>
-      <label>Category</label>
-      <select id="item-category"></select>
-      <label>Photos + videos (optional — pick everything for this item in one go)</label>
-      <input id="item-media" type="file" accept="image/*,video/*" multiple>
-      <div id="media-current"></div>
-      <div class="checks">
-        <label><input type="checkbox" id="item-new"> New drop</label>
-        <label><input type="checkbox" id="item-trending"> Trending</label>
-        <label><input type="checkbox" id="item-favorite"> Favorite</label>
-        <label><input type="checkbox" id="item-sold"> Sold out</label>
-      </div>
-      <p style="margin-top:14px">
-        <button class="btn btn-small" id="item-save">SAVE ITEM</button>
-        <button class="btn btn-small btn-ghost" id="item-clear">Clear form</button>
-      </p>
-      <p id="item-status" class="item-status"></p>
+    <div class="tabbar" role="tablist">
+      <button type="button" class="tab-btn on" data-tab="items">Items</button>
+      <button type="button" class="tab-btn" data-tab="reviews">Reviews</button>
+      <button type="button" class="tab-btn" data-tab="droplist">Drop list</button>
+      <button type="button" class="tab-btn" data-tab="site">Site</button>
+      <button type="button" class="tab-btn" data-tab="apparel">Apparel</button>
     </div>
 
-    <h2>📦 YOUR ITEMS</h2>
-    <div class="panel" id="items-list"><p class="note">Loading...</p></div>
+    <!-- ============ ITEMS ============ -->
+    <div data-tab-panel="items">
+      <div class="pieces-head">
+        <h2>📦 YOUR ITEMS</h2>
+        <button type="button" class="btn btn-small" id="add-item-btn">+ Add an item</button>
+      </div>
+      <input id="items-search" type="search" placeholder="Search items by name" autocomplete="off">
+      <div class="chip-row" id="items-filter"></div>
+      <p class="note">Tap a photo to edit the item. Drag the &#10495; handle on a card — or tap &uarr; &darr; — to change the order. Every change stages into your draft, and goes live when you publish.</p>
+      <div id="items-list" class="items-grid"><p class="note">Loading...</p></div>
+    </div>
 
-    <h2>⭐ CUSTOMER STORIES / REVIEWS</h2>
+    <!-- ============ REVIEWS ============ -->
+    <div data-tab-panel="reviews" class="hidden">
+    <div class="admin-sec" data-sec="reviews">
+    <h2 class="sec-toggle" tabindex="0" role="button" aria-expanded="false">⭐ CUSTOMER STORIES / REVIEWS</h2>
+    <div class="sec-body">
     <div class="panel">
       <p class="note">New stories land here first. Nothing appears on the site until you approve it.</p>
       <div id="reviews-list"><p class="note">Loading...</p></div>
@@ -79,8 +88,29 @@
       <textarea id="seed-text" placeholder="Their words..."></textarea>
       <p style="margin-top:12px"><button class="btn btn-small" id="seed-add">ADD STORY (LIVE)</button></p>
     </div>
+    </div>
+    </div>
+    </div>
 
-    <h2>🗂️ CATEGORIES</h2>
+    <!-- ============ DROP LIST ============ -->
+    <div data-tab-panel="droplist" class="hidden">
+    <div class="admin-sec" data-sec="droplist">
+    <h2 class="sec-toggle" tabindex="0" role="button" aria-expanded="false">📲 DROP LIST</h2>
+    <div class="sec-body">
+    <div class="panel">
+      <p class="note">People who joined "Get Drops First" on the site. These contacts are yours — they live in your database, not on the site.</p>
+      <div id="droplist-list"><p class="note">Loading...</p></div>
+    </div>
+    </div>
+    </div>
+    </div>
+
+    <!-- ============ SITE ============ -->
+    <div data-tab-panel="site" class="hidden">
+
+    <div class="admin-sec" data-sec="categories">
+    <h2 class="sec-toggle" tabindex="0" role="button" aria-expanded="false">🗂️ CATEGORIES</h2>
+    <div class="sec-body">
     <div class="panel">
       <div id="cats-list"></div>
       <label>New category name</label>
@@ -89,8 +119,12 @@
       <input id="cat-emoji" placeholder="👕" maxlength="4">
       <p style="margin-top:12px"><button class="btn btn-small" id="cat-add">ADD CATEGORY</button></p>
     </div>
+    </div>
+    </div>
 
-    <h2>❓ FAQ</h2>
+    <div class="admin-sec" data-sec="faq">
+    <h2 class="sec-toggle" tabindex="0" role="button" aria-expanded="false">❓ FAQ</h2>
+    <div class="sec-body">
     <div class="panel">
       <div id="faq-list-admin"></div>
       <label>New question</label>
@@ -99,18 +133,16 @@
       <textarea id="faq-a" placeholder="Answer"></textarea>
       <p style="margin-top:12px"><button class="btn btn-small" id="faq-add">ADD FAQ</button></p>
     </div>
-
-    <h2>📲 DROP LIST</h2>
-    <div class="panel">
-      <p class="note">People who joined "Get Drops First" on the site. These contacts are yours — they live in your database, not on the site.</p>
-      <div id="droplist-list"><p class="note">Loading...</p></div>
+    </div>
     </div>
 
-    <h2>⚙️ SITE DETAILS</h2>
+    <div class="admin-sec" data-sec="details">
+    <h2 class="sec-toggle" tabindex="0" role="button" aria-expanded="false">⚙️ SITE DETAILS</h2>
+    <div class="sec-body">
     <div class="panel">
       <label>Your phone number (for the Message / Quick Order / booking buttons — include country code, e.g. +1...)</label>
       <input id="set-phone" placeholder="+1 555 000 0000">
-      <label>Door code (by-referral gate — visitors must enter this code after the 21+ check. Leave EMPTY for no door code / open site. Change it anytime; everyone needs the new code.)</label>
+      <label>Door code (by-referral gate — visitors must enter this code before the 21+ check. Leave EMPTY for no door code / open site. Change it anytime; everyone needs the new code.)</label>
       <input id="set-door" placeholder="e.g. LANDLORD — empty = no code">
       <label>Prewritten text message (default text when they tap Message)</label>
       <textarea id="set-script"></textarea>
@@ -131,11 +163,127 @@
       <input id="set-s3l" placeholder="Stat 3 label — e.g. Packs Landed">
       <p style="margin-top:12px"><button class="btn btn-small" id="set-save">SAVE DETAILS</button></p>
     </div>
+    </div>
+    </div>
+    </div>
+
+    <!-- ============ APPAREL (legacy panel, direct-save) ============ -->
+    <div data-tab-panel="apparel" class="hidden">
+    <div class="admin-sec" data-sec="app-pieces">
+    <h2 class="sec-toggle" tabindex="0" role="button" aria-expanded="false">👕 APPAREL (PUBLIC STORE)</h2>
+    <div class="sec-body">
+    <div class="panel">
+      <p class="note">This runs your public apparel site — the clothing store. Pieces you add here show there, not on this menu site. This panel still saves live, piece by piece — the apparel site's own admin has the draft + preview flow.</p>
+      <h3 style="margin-top:6px">Add / edit a piece</h3>
+      <input type="hidden" id="app-item-id">
+      <label>Piece name</label>
+      <input id="app-item-name" placeholder="e.g. Back-Print Hoodie">
+      <label>Price (write it how you want it shown)</label>
+      <input id="app-item-price" placeholder="e.g. $85">
+      <label>Category</label>
+      <select id="app-item-category"></select>
+      <label>Sizes (write them how you want them shown)</label>
+      <input id="app-item-sizes" placeholder="e.g. S / M / L / XL">
+      <label>Details</label>
+      <textarea id="app-item-details" placeholder="Fabric, fit, notes..."></textarea>
+      <label>Photos + videos (optional — pick everything for this piece in one go)</label>
+      <input id="app-item-media" type="file" accept="image/*,video/*" multiple>
+      <div id="app-media-current"></div>
+      <label>Sort order (lower shows first — 0 is fine)</label>
+      <input id="app-item-sort" type="number" value="0">
+      <div class="checks">
+        <label><input type="checkbox" id="app-item-new"> New drop</label>
+        <label><input type="checkbox" id="app-item-sold"> Sold out</label>
+      </div>
+      <p style="margin-top:14px">
+        <button class="btn btn-small" id="app-item-save">SAVE PIECE</button>
+        <button class="btn btn-small btn-ghost" id="app-item-clear">Clear form</button>
+      </p>
+      <p id="app-item-status" class="item-status"></p>
+
+      <h3 style="margin-top:22px">Your apparel pieces</h3>
+      <div id="app-items-list"><p class="note">Loading...</p></div>
+    </div>
+    </div>
+    </div>
+
+    <div class="admin-sec" data-sec="app-settings">
+    <h2 class="sec-toggle" tabindex="0" role="button" aria-expanded="false">APPAREL SITE DETAILS</h2>
+    <div class="sec-body">
+    <div class="panel">
+      <label>Announcement strip (scrolls across the top of the apparel site)</label>
+      <input id="app-set-announcement" placeholder="e.g. LIMITED RELEASES - NO RESTOCKS">
+      <label>About text (shows on the apparel site)</label>
+      <textarea id="app-set-about" placeholder="The story behind the line..."></textarea>
+      <label>Instagram handle (no @ needed)</label>
+      <input id="app-set-instagram" placeholder="uspackservicela">
+      <p style="margin-top:12px"><button class="btn btn-small" id="app-set-save">SAVE APPAREL DETAILS</button></p>
+    </div>
+    </div>
+    </div>
+    </div>
+  </div>
+</div>
+
+<div id="sheet-scrim" class="sheet-scrim hidden"></div>
+<div id="editor-sheet" class="editor-sheet sheet-closed" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="sheet-head">
+    <h2 id="sheet-title">Add an item</h2>
+    <button type="button" class="btn btn-small" id="sheet-close">Close</button>
+  </div>
+  <div class="sheet-body">
+    <div class="panel">
+      <input type="hidden" id="item-id">
+      <div class="form-group">
+        <h3>Basics</h3>
+        <label>Item name</label>
+        <input id="item-name" placeholder="e.g. Blue Dream — 1oz">
+        <label>Price (write it how you want it shown)</label>
+        <input id="item-price" placeholder="e.g. $120">
+        <label>Category — tap one</label>
+        <div class="chip-row" id="item-cat-chips"></div>
+        <select id="item-category" class="hidden" tabindex="-1" aria-hidden="true"></select>
+      </div>
+      <div class="form-group">
+        <h3>Media</h3>
+        <label>Photos + videos — drag the thumbnails to reorder; the first photo is the cover</label>
+        <input id="item-media" type="file" accept="image/*,video/*" multiple>
+        <div class="thumbs" id="media-current"></div>
+        <label>Photo center — where the cover photo centers when the menu crops it</label>
+        <div id="focal-box" class="hidden">
+          <div class="focal-frame" id="focal-frame"><img id="focal-img" alt=""><span class="focal-dot" id="focal-dot"></span></div>
+          <label>Left – right</label>
+          <input type="range" id="focal-x" min="0" max="100" value="50">
+          <label>Up – down</label>
+          <input type="range" id="focal-y" min="0" max="100" value="50">
+          <button type="button" class="btn btn-small btn-ghost" id="focal-reset" style="margin-top:8px">Reset — automatic center</button>
+          <p class="note" id="focal-state"></p>
+        </div>
+        <p class="note" id="focal-nophoto">Add a photo above and you can set where it centers.</p>
+      </div>
+      <div class="form-group">
+        <h3>Options</h3>
+        <label>Details</label>
+        <textarea id="item-details" placeholder="Size, flavor, notes..."></textarea>
+      </div>
+      <div class="form-group">
+        <h3>Details &amp; switches</h3>
+        <label class="check"><input type="checkbox" id="item-new"> New drop</label>
+        <label class="check"><input type="checkbox" id="item-trending"> Trending</label>
+        <label class="check"><input type="checkbox" id="item-favorite"> Favorite</label>
+        <label class="check"><input type="checkbox" id="item-sold"> Sold out</label>
+        <label class="check"><input type="checkbox" id="item-hidden"> Hidden — keep it in the admin, off the menu</label>
+        <p class="note">Hiding needs the one-time add-hidden-menu paste (SQL Editor — paste add-hidden-menu.txt and tap Run). Until it is run, Publish will stop and remind you if an item is set to hidden.</p>
+      </div>
+      <button class="btn" id="item-save" style="margin-top:14px">Save item to draft</button>
+      <p id="item-save-msg" class="save-msg" role="status"></p>
+      <button class="btn btn-ghost" id="item-clear" style="margin-top:10px">Clear form</button>
+    </div>
   </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="admin.js"></script>
+<script src="admin.js?v=2"></script>
 </body>
 </html>

@@ -3,346 +3,424 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>US Pack Service - Apparel | USPS by Sossa</title>
-<meta name="description" content="US Pack Service apparel. Los Angeles streetwear. Limited releases, no restocks. USPS by Sossa.">
+<title>US Pack Service — All Packs Land</title>
+<meta name="description" content="US Pack Service | LA. By referral only. All packs land.">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="USPS Apparel">
-<meta name="theme-color" content="#0d0c0a">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="USPS">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Archivo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=43">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=30"></script>
+<link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1">
 </head>
 <body>
 
-<div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee-track"></div></div>
-
-<header class="topbar">
-  <button class="icon-btn burger" id="menu-btn" aria-label="Open menu">
-    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-  </button>
-  <a class="brand" href="#/" aria-label="US Pack Service Apparel - home">
-    <img src="logo.png" alt="US Pack Service" class="brand-logo">
-    <span class="brand-word">US PACK SERVICE <em>APPAREL</em></span>
-  </a>
-  <div class="top-icons">
-    <button class="icon-btn" id="top-search" aria-label="Search pieces" aria-expanded="false">
-      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><line x1="16" y1="16" x2="22" y2="22"/></svg>
-    </button>
-    <button class="icon-btn" id="cart-btn" aria-label="Open cart">
-      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 7.5h13.6l-1.1 12a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8l-1.1-12z"/><path d="M8.5 10V6.3a3.5 3.5 0 0 1 7 0V10"/></svg>
-      <span class="cart-badge hidden" id="cart-count">0</span>
-    </button>
-    <a class="icon-btn ig-link" href="https://ig.me/m/uspackservicela" target="_blank" rel="noopener" aria-label="DM us on Instagram">
-      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.4"/><circle cx="17.6" cy="6.4" r="1.3" fill="currentColor" stroke="none"/></svg>
-    </a>
+<!-- 21+ AGE GATE -->
+<div id="age-gate" class="hidden">
+  <div class="gate-card">
+    <img src="logo.png" alt="US Pack Service" class="gate-logo">
+    <h1>US PACK SERVICE</h1>
+    <p class="gate-sub">Los Angeles 🗺️ · By Referral Only 🛑</p>
+    <p class="gate-q">Are you 21 or older?</p>
+    <button id="gate-yes" class="btn btn-big">I'M 21+ — ENTER</button>
+    <button id="gate-no" class="btn btn-ghost">Not yet</button>
+    <p id="gate-msg" class="gate-msg"></p>
   </div>
-</header>
-
-<div class="search-strip hidden" id="search-strip">
-  <input id="search" type="search" placeholder="Search pieces..." autocomplete="off" aria-label="Search pieces">
 </div>
 
-<div class="drawer-backdrop hidden" id="drawer-backdrop"></div>
-<aside class="drawer" id="drawer" aria-label="Site menu">
-  <div class="drawer-head">
-    <span class="drawer-title">Menu</span>
-    <button class="drawer-x" id="drawer-x" aria-label="Close menu">&times;</button>
+<!-- DOOR CODE GATE (only appears when the owner has set a door code) -->
+<div id="door-gate" class="hidden">
+  <div class="gate-card">
+    <img src="logo.png" alt="US Pack Service" class="gate-logo">
+    <h1>US PACK SERVICE</h1>
+    <p class="gate-sub">Los Angeles 🗺️ · By Referral Only 🛑</p>
+    <p class="gate-q">Enter the door code</p>
+    <input id="door-input" type="text" placeholder="Door code" autocomplete="off">
+    <button id="door-btn" class="btn btn-big">ENTER</button>
+    <p id="door-msg" class="gate-msg"></p>
+    <p class="note">No code? Get referred — reach us on Instagram @uspackservicela or Tato Talk @uspsorders.</p>
   </div>
-  <nav class="drawer-nav">
-    <button class="drawer-toggle" id="drawer-shop-toggle" aria-expanded="false" aria-controls="drawer-cats-wrap">
-      <span>Shop All</span><span class="drawer-chevron" id="drawer-chevron">+</span>
-    </button>
-    <div class="drawer-cats-wrap hidden" id="drawer-cats-wrap">
-      <a href="#/shop" id="drawer-shopall">View All Pieces</a>
-      <div class="drawer-cats" id="drawer-cats"></div>
-    </div>
-    <a href="#new">New Drops</a>
-    <a href="#/closet">Sossa's Closet</a>
-    <a href="#/about">About</a>
-    <a href="#/faq">FAQ</a>
-    <a href="#calendar">Drop Calendar</a>
-    <a href="#/contact">Contact</a>
-    <a href="https://us-pack-service.uspackservicela.workers.dev" target="_blank" rel="noopener">USPS Members</a>
-  </nav>
-  <p class="drawer-sign">USPS by Sossa</p>
-</aside>
+</div>
 
-<aside class="cart-drawer" id="cart-drawer" aria-label="Your cart">
-  <div class="drawer-head">
-    <span class="drawer-title">Your Cart</span>
-    <button class="drawer-x" id="cart-x" aria-label="Close cart">&times;</button>
-  </div>
-  <div class="cart-items" id="cart-items"></div>
-  <div class="cart-empty hidden" id="cart-empty">
-    <p>Your cart is empty.</p>
-    <a class="cart-shop-link" href="#/shop">Start shopping</a>
-  </div>
-  <div class="cart-foot" id="cart-foot">
-    <div class="cart-subtotal"><span>Subtotal</span><span id="cart-subtotal">$0</span></div>
-    <button class="btn btn-orange cart-send" id="cart-send">Send Order</button>
-    <div class="cart-sent hidden" id="cart-sent">
-      <p class="cart-sent-line" id="cart-sent-line">Order copied - paste it in the DM and hit send.</p>
-      <div class="cart-order-box hidden" id="cart-order-box-wrap">
-        <p class="cart-copy-line">Copy this, then open the DM:</p>
-        <textarea class="cart-order-text" id="cart-order-text" readonly rows="5"></textarea>
+<div id="site" class="hidden">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="brand" data-nav="home">
+      <img src="logo.png" alt="" class="brand-logo">
+      <span class="brand-name">US PACK<br>SERVICE</span>
+    </div>
+    <button class="icon-btn" id="profile-btn" title="Account">👤</button>
+  </header>
+
+  <!-- ============ HOME / SHOP VIEW ============ -->
+  <section class="view" id="view-home">
+    <div class="searchbar">
+      <input id="search" type="search" placeholder="Search for products...">
+      <button class="search-btn" id="search-btn">🔍</button>
+    </div>
+
+    <div class="book-banner">
+      <div>
+        <strong>Book In-Town Appointment</strong>
+        <span>Visit us for the best pricing</span>
       </div>
-      <a class="btn btn-dark cart-dm" href="https://ig.me/m/uspackservicela" target="_blank" rel="noopener">Open Instagram DM</a>
+      <button class="btn btn-light" data-nav="book">Book Now →</button>
     </div>
-    <button class="cart-clear" id="cart-clear">Clear cart</button>
-  </div>
-</aside>
 
-<div id="top"></div>
-
-<!-- ================= HOME VIEW ================= -->
-<main id="view-home" class="pageview">
-
-<section class="hero">
-  <div class="hero-copy">
-    <p class="kicker">Los Angeles - Limited releases - No restocks</p>
-    <h2 class="slab">Wear it<br>like you<br>mean it.</h2>
-    <p class="hero-text">Los Angeles clothing in limited runs - heavyweight fleece, tees, shorts, and accessories, each designed its own way. When a piece is gone, it is gone.</p>
-    <div class="hero-ctas">
-      <a class="btn btn-dark" href="#/shop">Shop the drop</a>
-      <a class="btn btn-line ig-link" href="https://ig.me/m/uspackservicela" target="_blank" rel="noopener">DM to order</a>
+    <div class="welcome-card">
+      <h1>ALL PACKS LAND 🏄‍♂️</h1>
+      <p>Premium packs, by referral only — Los Angeles 🗺️</p>
+      <div class="welcome-points">
+        <span>🛡️ Verified<br>Packs</span>
+        <span>✈️ Fast<br>Landing</span>
+        <span>🕐 24/7<br>Support</span>
+      </div>
     </div>
-  </div>
-  <figure class="hero-img is-loading" id="hero-fig-el">
-    <img id="hero-img-el" alt="">
-    <figcaption id="hero-cap-el" class="hidden"></figcaption>
-  </figure>
-</section>
 
-<section id="new" class="section hidden">
-  <h3 class="sec-title">- NEW DROPS -</h3>
-  <div class="rail" id="rail-new"></div>
-  <p class="view-all-row"><a class="view-all" href="#/shop" data-goto="__new">View all &#8594;</a></p>
-</section>
-
-<section id="accessories" class="section">
-  <h3 class="sec-title">- ACCESSORIES -</h3>
-  <div class="rail" id="rail-acc"></div>
-  <p class="view-all-row"><a class="view-all" href="#/shop" data-goto="Accessories">View all &#8594;</a></p>
-</section>
-
-<section id="collections" class="section">
-  <h3 class="sec-title">- SHOP BY COLLECTION -</h3>
-  <div class="tiles" id="tiles"></div>
-</section>
-
-<a class="shop-band" href="#/shop">
-  <span class="shop-band-text">Shop All<span class="shop-band-arrow">&#8594;</span></span>
-  <span class="shop-band-sub">Every piece - one place</span>
-</a>
-
-<section id="closet" class="section">
-  <h3 class="sec-title">- SOSSA'S CLOSET -</h3>
-  <p class="closet-note">Out of my own closet — my pieces, my rotation, worn and new. When it's gone, it's gone.</p>
-  <div class="rail" id="closet-row"><div class="closet-soon-block"><div class="closet-soon-title">Coming Soon</div><div class="closet-soon-line">The rotation opens soon.</div></div></div>
-  <p class="view-all-row hidden" id="closet-viewall-row"><a class="view-all" href="#/closet">View all &#8594;</a></p>
-</section>
-
-<section id="calendar" class="section">
-  <h3 class="sec-title">- DROP CALENDAR -</h3>
-  <div class="cal-box">
-    <div class="cal-head">
-      <button class="cal-arrow" id="cal-prev" aria-label="Previous month">&#8249;</button>
-      <div class="cal-month" id="cal-month"></div>
-      <button class="cal-arrow" id="cal-next" aria-label="Next month">&#8250;</button>
+    <div class="section-head">
+      <h2>Full Menu</h2>
+      <p>Tap a category to see everything</p>
     </div>
-    <div class="cal-week"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-    <div class="cal-grid" id="cal-grid"></div>
-    <p class="cal-label" id="cal-label"></p>
-  </div>
-  <p class="cal-note">Drop days get the orange dot. No list to join, nothing to keep up with - the calendar is the schedule.</p>
-</section>
+    <div id="cat-tiles" class="cat-tiles"></div>
 
-<section id="stay-updated" class="section">
-  <h3 class="sec-title">- STAY UPDATED -</h3>
-  <p class="su-line">Drops and shop news, straight to your inbox - only when there is something worth sending.</p>
-  <div id="su-area">
-    <div class="su-row">
-      <input id="su-email" type="email" placeholder="Email" autocomplete="email" aria-label="Email address">
-      <button class="su-btn" id="su-submit" aria-label="Join the email list">&#8594;</button>
+    <div class="newdrops-banner hidden" id="newdrops-banner">
+      <div><h2>NEW DROPS</h2><p id="newdrops-line"></p><button class="btn btn-light" id="newdrops-btn">SHOP NOW</button></div>
+      <div class="flame">🔥</div>
     </div>
-    <p class="su-status" id="su-status"></p>
-  </div>
-</section>
 
-</main>
-
-<!-- ================= SHOP VIEW ================= -->
-<main id="view-shop" class="pageview hidden">
-<section class="section">
-  <a class="back-link" href="#/">- BACK -</a>
-  <h3 class="sec-title">- SHOP ALL -</h3>
-  <div class="chips" id="shop-chips"></div>
-  <p class="drop-count" id="drop-count"></p>
-  <div class="grid" id="grid"></div>
-  <div class="empty" id="empty">
-    <p class="empty-big">First Drop Loading</p>
-    <p>Pieces land here the moment they are ready. Follow
-      <a class="ig-link" href="https://ig.me/m/uspackservicela" target="_blank" rel="noopener">@uspackservicela</a>
-      so you see them first.</p>
-  </div>
-</section>
-</main>
-
-<!-- ================= SOSSA'S CLOSET VIEW ================= -->
-<main id="view-closet" class="pageview hidden">
-<section class="section">
-  <a class="back-link" href="#/">- BACK -</a>
-  <h3 class="sec-title">- SOSSA'S CLOSET -</h3>
-  <p class="closet-note">Out of my own closet — my pieces, my rotation, worn and new. When it's gone, it's gone.</p>
-  <div class="chips hidden" id="closet-chips"></div>
-  <div class="grid" id="closet-grid"></div>
-</section>
-</main>
-
-<!-- ================= ABOUT VIEW ================= -->
-<main id="view-about" class="pageview hidden">
-<section id="about" class="section about">
-  <a class="back-link" href="#/">- BACK TO SHOP -</a>
-  <h3 class="sec-title left">- ABOUT -</h3>
-  <p class="about-text" id="about-text">USPS by Sossa is an independent Los Angeles clothing label from US Pack Service. We design fleece, tees, shorts, and accessories in limited runs - sometimes a bold graphic, sometimes embroidery, a tonal print, a patch, or a clean cut with almost nothing on it. The point is not one formula. It is pieces with their own identity, released under one name.</p>
-  <p class="signoff">USPS <span>by Sossa</span></p>
-</section>
-</main>
-
-<!-- ================= FAQ VIEW ================= -->
-<main id="view-faq" class="pageview hidden">
-<section id="faq" class="section">
-  <a class="back-link" href="#/">- BACK TO SHOP -</a>
-  <h3 class="sec-title">- FAQ -</h3>
-  <div class="faq-list">
-    <details><summary>How do I order?</summary><p>Tap any piece to open it, pick your size and hit Add to Cart - or DM to Order for a single piece. When your cart is ready, hit Send Order: it copies your order and opens our Instagram DM, just paste and send. We confirm availability and send payment and shipping details in the chat. Nothing is held without payment.</p></details>
-    <details><summary>How does shipping work?</summary><p>We ship anywhere in the US. Shipping is calculated at order time based on your address and the pieces you grab, and it is confirmed with you before you pay anything.</p></details>
-    <details><summary>What is the returns policy?</summary><p>Limited drops are final sale - no returns or exchanges once a piece ships. The exception: if your piece arrives damaged, message us on Instagram with a photo and we will make it right.</p></details>
-    <details><summary>When do drops happen?</summary><p>Drop days are pinned on the drop calendar - the orange dots. Drops are limited releases announced on Instagram too. When a run sells out, it does not come back.</p></details>
-  </div>
-</section>
-</main>
-
-<!-- ================= CONTACT VIEW ================= -->
-<main id="view-contact" class="pageview hidden">
-<section id="contact" class="section">
-  <a class="back-link" href="#/">- BACK TO SHOP -</a>
-  <h3 class="sec-title">- GET IN CONTACT -</h3>
-  <div id="contact-area">
-    <div class="contact-form">
-      <input id="ct-name" type="text" placeholder="Name *" autocomplete="name">
-      <input id="ct-contact" type="email" placeholder="Email *" autocomplete="email">
-      <textarea id="ct-message" placeholder="Comment"></textarea>
-      <button class="btn btn-dark" id="ct-submit">Submit</button>
-      <p class="ct-status" id="ct-status"></p>
+    <div id="fresh-wrap" class="hidden">
+      <div class="section-head row"><h2>🔥 Fresh Drops</h2><span class="pill">Newest 10</span></div>
+      <div id="fresh" class="grid"></div>
     </div>
-  </div>
-</section>
-</main>
 
-<footer class="footer">
-  <div class="foot-big">US PACK SERVICE</div>
-  <div class="foot-grid">
-    <div class="foot-col">
-      <h5>Store Information</h5>
-      <p>Los Angeles - online only</p>
-      <p>Orders run through Instagram DM</p>
-      <a href="https://us-pack-service.uspackservicela.workers.dev" target="_blank" rel="noopener">USPS Members</a>
+    <div id="trending-wrap" class="hidden">
+      <div class="section-head"><h2>📈 Trending Now</h2></div>
+      <div id="trending" class="grid"></div>
     </div>
-    <div class="foot-col">
-      <h5>The House</h5>
-      <a href="#collections">Collections</a>
-      <a href="#/closet">Sossa's Closet</a>
-      <a href="#/about">About</a>
-      <a href="#/faq">FAQ</a>
-      <a href="#calendar">Drop Calendar</a>
-      <a href="#/contact">Contact</a>
-    </div>
-  </div>
-  <p class="foot-small">USPS by Sossa - Los Angeles - Limited releases, no restocks.</p>
-</footer>
 
-<div class="modal hidden" id="modal">
+    <div class="fav-banner">
+      <h2>❤️ Customer Favorites</h2>
+      <p>Most loved packs from the community</p>
+      <button class="btn btn-light" id="fav-btn">Explore Favorites</button>
+    </div>
+    <div id="favorites-wrap" class="hidden">
+      <div id="favorites" class="grid"></div>
+    </div>
+
+    <div class="promise">
+      <h2>Our Promise</h2>
+      <div class="promise-grid">
+        <div class="promise-card"><div class="p-icon">🏅</div><strong>Premium Quality</strong><span>Top shelf only</span></div>
+        <div class="promise-card"><div class="p-icon">⚡</div><strong>Fast Landing</strong><span>Packs move quick</span></div>
+        <div class="promise-card"><div class="p-icon">🛡️</div><strong>Verified</strong><span>Checked before it moves</span></div>
+        <div class="promise-card"><div class="p-icon">❤️</div><strong>Satisfaction</strong><span>If it doesn't land, we make it right</span></div>
+      </div>
+    </div>
+
+    <div id="stats-wrap" class="stats hidden">
+      <h2>Why Choose US Pack Service?</h2>
+      <div class="stats-row" id="stats-row"></div>
+    </div>
+
+    <div class="community-banner">
+      <div class="p-icon big">👥</div>
+      <h2>Join Our Community</h2>
+      <p>Connect with the USPS family</p>
+      <p class="community-sub">⭐ Reviews · 👥 Active Community</p>
+    </div>
+
+    <div class="droplist-card">
+      <div class="p-icon">📲</div>
+      <h3>Get Drops First</h3>
+      <p>Major drops only — when something big lands, the list gets a personal text before it goes wide. No spam, no weekly blasts — just the big ones.</p>
+      <input id="drop-name" placeholder="Your name">
+      <input id="drop-phone" placeholder="Phone number" inputmode="tel">
+      <button class="btn" id="drop-submit">JOIN THE LIST</button>
+      <p class="status" id="drop-status"></p>
+    </div>
+
+    <div id="reviews-wrap" class="hidden">
+      <div class="section-head"><h2>What Our Customers Say</h2></div>
+      <div id="reviews-home"></div>
+      <button class="btn btn-ghost" data-nav="reviews">View All Reviews →</button>
+    </div>
+
+    <div class="cta-stack">
+      <div class="cta-card green">
+        <div class="p-icon">🕐</div>
+        <h3>In-Town Appointment</h3>
+        <p>Visit us for the best pricing available</p>
+        <button class="btn btn-light" data-nav="book">Book Appointment</button>
+      </div>
+      <div class="cta-card blue">
+        <div class="p-icon">💬</div>
+        <h3>Questions or Rate Inquiry?</h3>
+        <p>Text us anytime — we're here to help</p>
+        <a class="btn btn-light" data-sms-link data-sms-kind="question" href="#">Message Us</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CATEGORY VIEW ============ -->
+  <section class="view hidden" id="view-category">
+    <button class="back-btn" data-nav="home">← Back to Shop</button>
+    <h2 id="cat-title"></h2>
+    <div id="cat-items" class="grid"></div>
+    <p id="cat-empty" class="empty hidden">Nothing here yet — check back soon. 🏄‍♂️</p>
+  </section>
+
+  <!-- ============ SEARCH VIEW ============ -->
+  <section class="view hidden" id="view-search">
+    <button class="back-btn" data-nav="home">← Back to Shop</button>
+    <h2 id="search-title"></h2>
+    <div id="search-items" class="grid"></div>
+    <p id="search-empty" class="empty hidden">No matches. Try another word.</p>
+  </section>
+
+  <!-- ============ CART VIEW ============ -->
+  <section class="view hidden" id="view-cart">
+    <button class="back-btn" data-nav="home">← Back to Shop</button>
+    <h2>Your Cart</h2>
+    <div id="cart-items"></div>
+    <p id="cart-empty" class="empty">Your cart is empty — go grab a pack. 📦</p>
+    <div id="cart-order" class="hidden">
+      <div class="cart-total">Total: <strong id="cart-total"></strong></div>
+      <label>Your name</label>
+      <input id="order-name" placeholder="Enter your name">
+      <label>Instagram username (we verify accounts)</label>
+      <input id="order-ig" placeholder="@yourusername">
+      <button class="btn btn-big" id="quick-order">QUICK ORDER →</button>
+      <p class="note center">This opens your messaging app with the order written out. Nothing is sent until you hit send.</p>
+    </div>
+  </section>
+
+  <!-- ============ BOOK VIEW ============ -->
+  <section class="view hidden" id="view-book">
+    <button class="back-btn" data-nav="home">← Back to Shop</button>
+    <h2>Book In-Town Appointment</h2>
+    <div class="book-hero"><strong>📍 Visit Us In-Town</strong><span>Pick a date &amp; time and we'll confirm your appointment.</span></div>
+    <p id="appt-note" class="warn hidden"></p>
+    <label>Your name</label>
+    <input id="book-name" placeholder="Enter your name">
+    <label>Instagram username</label>
+    <input id="book-ig" placeholder="@yourusername">
+    <p class="note">We verify accounts to confirm serious buyers.</p>
+    <label>Select date</label>
+    <input id="book-date" type="date">
+    <label>Select time slot</label>
+    <select id="book-time">
+      <option value="">Pick a date first</option>
+      <option>12:00 PM</option><option>1:00 PM</option><option>2:00 PM</option>
+      <option>3:00 PM</option><option>4:00 PM</option><option>5:00 PM</option>
+      <option>6:00 PM</option><option>7:00 PM</option><option>8:00 PM</option>
+    </select>
+    <button class="btn btn-big" id="book-submit">Request Appointment</button>
+    <p class="note center">This opens your messaging app with the appointment details.</p>
+  </section>
+
+  <!-- ============ FAQ VIEW ============ -->
+  <section class="view hidden" id="view-faq">
+    <button class="back-btn" data-nav="account">← Back to Account</button>
+    <h2>Frequently Asked Questions</h2>
+    <p class="note">Find answers to the most common questions about our products and services.</p>
+    <div id="faq-list"></div>
+    <div class="cta-card green">
+      <div class="p-icon">💬</div>
+      <h3>Still have questions?</h3>
+      <p>Can't find what you're looking for? We're here to help!</p>
+      <a class="btn btn-light" data-sms-link href="#">Contact Support</a>
+    </div>
+  </section>
+
+  <!-- ============ ABOUT VIEW ============ -->
+  <section class="view hidden" id="view-about">
+    <button class="back-btn" data-nav="account">← Back to Account</button>
+    <h2>About US Pack Service</h2>
+    <p id="about-text" class="about-text"></p>
+    <h3 class="sub-head">Our Values</h3>
+    <div class="values">
+      <div class="promise-card"><div class="p-icon">🌿</div><strong>Quality First</strong><span>Every pack is selected and checked to meet our standard.</span></div>
+      <div class="promise-card"><div class="p-icon">🛡️</div><strong>Trust &amp; Safety</strong><span>Your safety and privacy are top priorities in every transaction.</span></div>
+      <div class="promise-card"><div class="p-icon">🕐</div><strong>Fast Landing</strong><span>Quick and discreet — you get what you need when you need it.</span></div>
+      <div class="promise-card"><div class="p-icon">🏅</div><strong>Excellence</strong><span>We strive for excellence in every pack and every order.</span></div>
+    </div>
+    <div class="cta-card green">
+      <h3>Ready to Experience USPS?</h3>
+      <p>Join the customers who trust us for their packs.</p>
+      <a class="btn btn-light" data-sms-link href="#">Contact Us Today</a>
+    </div>
+  </section>
+
+  <!-- ============ REVIEWS VIEW ============ -->
+  <section class="view hidden" id="view-reviews">
+    <button class="back-btn" data-nav="home">← Back to Shop</button>
+    <h2>Customer Reviews</h2>
+    <div id="reviews-all"></div>
+    <div class="panel-form">
+      <h3>Share Your Story</h3>
+      <label>Your name</label>
+      <input id="rev-name" placeholder="e.g. Mike D.">
+      <label>Your rating</label>
+      <select id="rev-stars">
+        <option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option>
+        <option value="3">⭐⭐⭐</option><option value="2">⭐⭐</option><option value="1">⭐</option>
+      </select>
+      <label>Your story</label>
+      <textarea id="rev-text" placeholder="How was your pack?"></textarea>
+      <button class="btn" id="rev-submit">SUBMIT STORY</button>
+      <p class="status" id="rev-status"></p>
+      <p class="note">Stories are reviewed before they appear on the site.</p>
+    </div>
+  </section>
+
+  <!-- ============ ACCOUNT VIEW ============ -->
+  <section class="view hidden" id="view-account">
+    <button class="back-btn" data-nav="home">← Back to Shop</button>
+    <h2>Account</h2>
+    <div class="welcome-row">
+      <div class="avatar">👤</div>
+      <div><strong>Welcome!</strong><span>Manage your US Pack Service account</span></div>
+    </div>
+    <div id="auth-out">
+      <h3 class="sub-head">Your Account</h3>
+      <p class="note">Create a free account to save your details for faster reorders and get drops first. Optional — the shop works without one.</p>
+      <input id="auth-email" type="email" placeholder="Email" autocomplete="email">
+      <input id="auth-pass" type="password" placeholder="Password" autocomplete="current-password">
+      <p style="margin-top:10px">
+        <button class="btn btn-small" id="auth-signin">SIGN IN</button>
+        <button class="btn btn-small btn-ghost" id="auth-signup">CREATE ACCOUNT</button>
+      </p>
+      <p class="status" id="auth-status"></p>
+    </div>
+    <div id="auth-in" class="hidden">
+      <h3 class="sub-head">Your Account</h3>
+      <p>Signed in as <strong id="auth-email-show"></strong></p>
+      <label>Your name</label>
+      <input id="prof-name" placeholder="Name">
+      <label>Phone number</label>
+      <input id="prof-phone" placeholder="Phone" inputmode="tel">
+      <label>Instagram @</label>
+      <input id="prof-ig" placeholder="@username">
+      <p style="margin-top:10px">
+        <button class="btn btn-small" id="prof-save">SAVE MY DETAILS</button>
+        <button class="btn btn-small btn-ghost" id="auth-signout">Sign out</button>
+      </p>
+      <p class="status" id="prof-status"></p>
+    </div>
+    <h3 class="sub-head">Quick Actions</h3>
+    <div class="actions">
+      <button class="action" data-nav="cart"><span class="a-icon">⚙️</span><span><strong>View Cart</strong><small>Check your current orders</small></span><span class="arrow">→</span></button>
+      <a class="action" data-sms-link href="#"><span class="a-icon">💬</span><span><strong>Contact Support</strong><small>Get help via SMS</small></span><span class="arrow">→</span></a>
+      <button class="action" data-nav="faq"><span class="a-icon">❓</span><span><strong>FAQ &amp; Help</strong><small>Find answers to common questions</small></span><span class="arrow">→</span></button>
+      <button class="action" data-nav="about"><span class="a-icon">👤</span><span><strong>About US Pack Service</strong><small>Learn more about us</small></span><span class="arrow">→</span></button>
+      <a class="action" href="https://tatohome.org/uspsorders" target="_blank" rel="noopener"><span class="a-icon">💬</span><span><strong>Tato Talk DM</strong><small>@uspsorders — orders &amp; questions</small></span><span class="arrow">→</span></a>
+      <a class="action" href="https://ig.me/m/uspackservicela" target="_blank" rel="noopener"><span class="a-icon">📸</span><span><strong>Instagram DM</strong><small>@uspackservicela</small></span><span class="arrow">→</span></a>
+    </div>
+    <div class="account-foot">
+      <strong>US Pack Service</strong>
+      <span>All packs land 🏄‍♂️ · Los Angeles</span>
+      <span class="note">Version 1.0.0</span>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <img src="logo.png" alt="" class="foot-logo">
+    <p><strong>US PACK SERVICE</strong></p>
+    <p>Premium packs from a trusted LA source. All packs land. 🏄‍♂️</p>
+    <a class="btn" data-sms-link href="#">💬 Message</a>
+    <h4>Quick Links</h4>
+    <div class="quick-links">
+      <button data-nav="home">Home</button>
+      <button data-nav="about">About</button>
+      <button data-nav="book">Book</button>
+      <button data-nav="faq">FAQ</button>
+      <button data-nav="reviews">Reviews</button>
+    </div>
+  </footer>
+
+  <!-- BOTTOM TAB BAR -->
+  <nav class="tabbar">
+    <button data-nav="home" class="tab active"><span>🏠</span>Shop</button>
+    <button data-nav="cart" class="tab"><span>🛒</span>Cart<b id="cart-count" class="count hidden">0</b></button>
+    <a data-sms-link href="#" class="tab"><span>💬</span>Message</a>
+  </nav>
+</div>
+
+<!-- ITEM MODAL -->
+<div id="modal" class="modal hidden">
   <div class="modal-card">
-    <button class="modal-x" id="modal-x" aria-label="Close">&times;</button>
+    <button class="modal-x" id="modal-x">✕</button>
     <div id="modal-media"></div>
     <div class="modal-body">
-      <div class="modal-tags" id="modal-tags"></div>
-      <h4 id="modal-name"></h4>
-      <div class="modal-price" id="modal-price"></div>
-      <div class="modal-colors" id="modal-colors"></div>
-      <div class="modal-sizes" id="modal-sizes"></div>
-      <div class="modal-qty" id="modal-qty">
-        <span class="size-label">Qty:</span>
-        <button class="qty-btn" id="qty-minus" aria-label="One less">&#8722;</button>
-        <span class="qty-num" id="qty-num">1</span>
-        <button class="qty-btn" id="qty-plus" aria-label="One more">+</button>
+      <h3 id="modal-name"></h3>
+      <div class="card-price" id="modal-price"></div>
+      <p class="card-details" id="modal-details"></p>
+      <div class="qty-row">
+        <button class="qty-btn" id="qty-minus">−</button>
+        <span id="qty">1</span>
+        <button class="qty-btn" id="qty-plus">+</button>
       </div>
-      <p class="modal-error hidden" id="modal-error"></p>
-      <p class="modal-details" id="modal-details"></p>
-      <div class="modal-actions">
-        <button class="btn btn-orange" id="modal-add">Add to Cart</button>
-        <a class="btn btn-dark ig-link" id="modal-dm" href="https://ig.me/m/uspackservicela" target="_blank" rel="noopener">DM to Order</a>
-      </div>
+      <button class="btn btn-big" id="modal-add">ADD TO CART</button>
+      <p class="status" id="modal-status"></p>
     </div>
   </div>
 </div>
 
-<div class="lightbox hidden" id="lightbox">
-  <button class="lb-x" id="lb-x" aria-label="Close zoom">&times;</button>
-  <div class="lb-stage" id="lb-stage"><img id="lb-img" src="" alt=""></div>
-  <p class="lb-hint">Pinch or double-tap to zoom</p>
-</div>
-
+<!-- INSTALL SHEET ("Get the app") - only ever shown after both gates -->
 <div class="install-backdrop hidden" id="install-backdrop"></div>
 <div class="install-sheet hidden" id="install-sheet" role="dialog" aria-label="Get the app">
   <div id="install-main">
     <img class="install-icon" src="icon-192.png" alt="">
-    <h3 class="install-title">Get the USPS Apparel app</h3>
+    <h2 class="install-title">Get the USPS Members app</h2>
     <p class="install-sub">Add it to your Home Screen - free, takes 10 seconds.</p>
     <div class="install-rows">
       <div class="install-row">
-        <span class="install-ic"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg></span>
-        <span><strong>Drops, first</strong><small>New pieces and the drop calendar, one tap away.</small></span>
+        <span class="install-ic">&#128230;</span>
+        <span><strong>The full catalog, one tap</strong><small>Everything behind the door, straight from your Home Screen.</small></span>
       </div>
       <div class="install-row">
-        <span class="install-ic"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.2 7.5h13.6l-1.1 12a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8l-1.1-12z"/><path d="M8.5 10V6.3a3.5 3.5 0 0 1 7 0V10"/></svg></span>
-        <span><strong>Your cart stays</strong><small>Your bag is saved on this phone, right where you left it.</small></span>
+        <span class="install-ic">&#128293;</span>
+        <span><strong>Fresh drops first</strong><small>Newest pieces up front, every time you open it.</small></span>
       </div>
       <div class="install-row">
-        <span class="install-ic"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg></span>
-        <span><strong>Opens like an app</strong><small>Full screen, one tap from your Home Screen.</small></span>
+        <span class="install-ic">&#128241;</span>
+        <span><strong>Opens like an app</strong><small>Full screen, no browser bars.</small></span>
       </div>
     </div>
-    <button class="btn btn-dark install-btn" id="install-go">Add to Home Screen</button>
+    <button class="btn btn-big install-btn" id="install-go">+ ADD TO HOME SCREEN</button>
     <button class="install-notnow" id="install-notnow">Not now</button>
   </div>
   <div class="hidden" id="install-steps">
-    <h3 class="install-title">Two quick taps</h3>
+    <h2 class="install-title">Add it in two taps</h2>
     <ol class="install-ol">
       <li>Tap the <strong>Share</strong> icon in your browser bar.</li>
       <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
     </ol>
-    <button class="btn btn-dark install-btn" id="install-done">Done</button>
+    <button class="btn btn-big install-btn" id="install-done">DONE</button>
   </div>
 </div>
 
-<!-- BACK-TO-TOP BUBBLE - house style, appears after ~600px of scroll -->
+<!-- BACK-TO-TOP BUBBLE - house style, appears after ~600px of scroll,
+     and only once the gates have passed (never over the gate screens) -->
 <button class="top-bubble" id="top-bubble" type="button" aria-label="Back to top">
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 15.5 L12 7.5 L20 15.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
 </button>
 
-<!-- INSTALL GUIDE BAR - in-app browsers only (WebViews can't install) -->
+<!-- INSTALL GUIDE BAR - in-app browsers only (WebViews can't install);
+     shown only after both gates, same rule as the install sheet -->
 <div class="install-guide hidden" id="install-guide" role="note">
   <span class="install-guide-text" id="install-guide-text"></span>
   <button class="install-guide-x" id="install-guide-x" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="app.js?v=43"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

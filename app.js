@@ -1,8 +1,5 @@
-// US Pack Service — storefront logic (v2). Reads everything from YOUR Supabase project.
+// US Pack Service - Apparel storefront. Public, no gates. Reads apparel_items.
 (function () {
-  var gate = document.getElementById('age-gate');
-  var site = document.getElementById('site');
-
   // Pull-to-refresh for the installed (standalone) app: iOS gives no
   // swipe-down reload there, and the page's overscroll handling
   // suppresses the browser's own — so the gesture lives here. At the
@@ -10,10 +7,9 @@
   // pill in; letting go past the threshold reloads with a
   // cache-busting query, re-fetching even the HTML. The gesture's
   // direction is decided from its first real movement: a sideways
-  // swipe is never a pull. The gesture stands down completely while
-  // either gate screen is up or the item modal is open, and pulls
-  // that start inside a fixed overlay or a scrollable sub-area are
-  // ignored, so normal use is never hijacked.
+  // swipe (a rail swipe) is never a pull, and pulls that start
+  // inside a fixed overlay (lightbox, drawers, modal) or a
+  // scrollable sub-area are ignored, so normal use is never hijacked.
   (function () {
     var THRESHOLD = 72;
     var startX = 0, startY = 0, pull = 0;
@@ -36,14 +32,6 @@
         el = el.parentElement;
       }
       return false;
-    }
-    function gateOrModalUp() {
-      var dg = document.getElementById('door-gate');
-      var ag = document.getElementById('age-gate');
-      var md = document.getElementById('modal');
-      return (dg && !dg.classList.contains('hidden')) ||
-        (ag && !ag.classList.contains('hidden')) ||
-        (md && !md.classList.contains('hidden'));
     }
     function showPill() {
       var p = ensurePill();
@@ -73,8 +61,8 @@
       if (refreshing) return;
       tracking = false; decided = false; vertical = false; pull = 0;
       if (window.scrollY > 0 || e.touches.length !== 1) return;
+      if (window.__uspsDragActive) return;
       if (inOverlay(e.target)) return;
-      if (gateOrModalUp()) return;
       startX = e.touches[0].clientX; startY = e.touches[0].clientY;
       tracking = true;
     }, { passive: true });
@@ -97,6 +85,7 @@
     document.addEventListener('touchend', function () {
       if (!tracking) return;
       tracking = false;
+      if (window.__uspsDragActive) { pull = 0; hidePill(); return; }
       if (pull >= THRESHOLD) doRefresh();
       else hidePill();
       pull = 0;
@@ -106,346 +95,807 @@
     });
   })();
 
-  // ---------- owner preview (admin draft) ----------
-  // The owner edits items in the admin into a draft (localStorage,
-  // this same phone) and opens the menu with ?preview=1 to see it
-  // before publishing. When the flag is set AND a non-empty draft
-  // exists, this visit is a PREVIEW: the door-code and 21+ gates
-  // step aside for the owner (his own device, his own draft), the
-  // items render from the draft merged over the live rows, and a
-  // PREVIEW bar rides above the tab bar. Without the flag the
-  // draft is ignored completely - the gates and the shop behave
-  // exactly as they always have for everyone, the owner included.
-  var DRAFT_KEY = 'usps-menu-draft-v1';
-  var previewDraft = null;
-  try {
-    if (/[?&]preview=1/.test(location.search)) {
-      var pd = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-      if (pd && ((pd.inserts && pd.inserts.length) ||
-          (pd.deletes && pd.deletes.length) ||
-          (pd.upserts && Object.keys(pd.upserts).length) || pd.order)) {
-        previewDraft = pd;
-      }
-    }
-  } catch (e) {}
-  var PREVIEW = !!previewDraft;
-  function mergeDraftItems(rows) {
-    var del = {};
-    (previewDraft.deletes || []).forEach(function (id) { del[String(id)] = true; });
-    var ups = previewDraft.upserts || {};
-    var out = [];
-    (rows || []).forEach(function (it) {
-      if (del[String(it.id)]) return;
-      out.push(ups[String(it.id)] || it);
-    });
-    (previewDraft.inserts || []).forEach(function (r) { out.push(r); });
-    if (previewDraft.order) {
-      var pos = {}, fb = {};
-      previewDraft.order.forEach(function (id, i) { pos[String(id)] = i; });
-      out.forEach(function (it, i) { fb[String(it.id)] = i; });
-      out.sort(function (a, b) {
-        var pa = String(a.id) in pos ? pos[String(a.id)] : 100000 + fb[String(a.id)];
-        var pb = String(b.id) in pos ? pos[String(b.id)] : 100000 + fb[String(b.id)];
-        return pa - pb;
-      });
-      // The sections below order by the sort field, so keep it in
-      // step with the staged order (in-memory only - never saved).
-      out.forEach(function (it, i) { it.sort = (i + 1) * 10; });
-    }
-    return out;
+  var cfg = window.USPS_CONFIG || {};
+  var configured = cfg.SUPABASE_URL && cfg.SUPABASE_URL.indexOf('PASTE') !== 0;
+  var db = configured ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+
+  var CATS = ['Fleece', 'Tees', 'Shorts', "Women's", 'Slides', 'Accessories'];
+  var TILE_IMG = {
+    'Fleece': 'img-sweats-set.webp',
+    'Tees': 'img-parachute-tee.webp',
+    'Shorts': 'img-monogram-shorts-blue.webp',
+    "Women's": 'img-womens-set.webp',
+    'USPS Ladies': 'img-womens-set.webp',
+    'Slides': 'img-slides.webp',
+    'Accessories': 'img-acc-sticker-pack.webp'
+  };
+  // The women's category may be named "Women's" or "USPS Ladies" in the
+  // database - both mean the same category everywhere in the code.
+  function canonCat(c) {
+    return (c === "Women's" || c === 'USPS Ladies') ? "Women's" : c;
   }
-  // The owner's Hide switch (admin) flags an item hidden: it stays
-  // in the database but must never reach the menu. Every surface
-  // renders from ITEMS, and ITEMS only ever holds visible items -
-  // rows are filtered where they land in the load below, so the
-  // category tiles and counts, the Fresh / Trending / Favorites
-  // sections, category pages, search, cart and the modal all agree
-  // without each renderer having to re-check. Items saved before
-  // the hidden column existed have no flag at all and render
-  // exactly as they always did.
+  // Sossa's Closet pieces are ordinary items in their own category.
+  // They get their own slider section and their own page, and never
+  // mix into the shop grid, the category filters, search, or the
+  // New Drops / Accessories rails.
+  var CLOSET_CAT = "Sossa's Closet";
+  // Closet-name matching is apostrophe-proof: a curly apostrophe
+  // (a phone keyboard in the admin will happily type one) or stray
+  // spaces must still read as the closet. A name that slips past
+  // this test slips past every filter below, and the closet leaks
+  // back into the shop as a tile and a filter chip.
+  function normCatName(c) {
+    return String(c == null ? '' : c).replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
+  }
+  function isClosetCat(c) {
+    return normCatName(c) === CLOSET_CAT;
+  }
+  function isCloset(item) {
+    return !!item && isClosetCat(item.category);
+  }
+  // The shop's category list with the closet stripped out. Every
+  // renderer that turns categories into UI runs its list through
+  // this itself, so the closet cannot reappear as a tile, a chip
+  // or a drawer category even if the raw category rows change
+  // underneath them.
+  function shopCats() {
+    return CATS.filter(function (c) { return !isClosetCat(c); });
+  }
+  // The owner's Hide switch (admin) flags a piece hidden: it stays
+  // in the database but must never reach the shop. Every surface
+  // renders from ITEMS, and ITEMS only ever holds visible pieces -
+  // rows are filtered where they land (applyItems and the snapshot
+  // load), so the grid, both rails, the closet rail and page,
+  // search and the modal all agree without each renderer having
+  // to re-check. Pieces saved before the hidden column existed
+  // have no flag at all and render exactly as they always did.
   function isHidden(item) {
     return !!item && !!item.hidden;
   }
   function visibleItems(rows) {
     return (rows || []).filter(function (i) { return !isHidden(i); });
   }
-  if (PREVIEW) {
-    var pb = document.createElement('div');
-    pb.className = 'preview-bar';
-    pb.innerHTML = 'Preview — not live <a href="index.html">See the real menu</a>';
-    document.body.appendChild(pb);
-  }
-  // Gate order: door code FIRST (stealth — a random visitor only sees an
-  // invite-only code prompt), the 21+ check only appears after the code.
-  function flow() {
-    var dg = document.getElementById('door-gate');
-    if (PREVIEW) {
-      // Owner preview: the gates step aside and the shop shows.
-      // No install sheet / guide is scheduled in preview - those
-      // are for visitors, and they re-check the gates anyway.
-      dg.classList.add('hidden'); gate.classList.add('hidden'); site.classList.remove('hidden');
-      updateTopBubble();
-      return;
-    }
-    var needDoor = !doorPassed();
-    if (needDoor) {
-      gate.classList.add('hidden'); site.classList.add('hidden'); dg.classList.remove('hidden');
-    } else if (sessionStorage.getItem('usps-age-ok') !== '1') {
-      dg.classList.add('hidden'); site.classList.add('hidden'); gate.classList.remove('hidden');
-    } else {
-      dg.classList.add('hidden'); gate.classList.add('hidden'); site.classList.remove('hidden');
-      scheduleInstall();
-      updateTopBubble();
-    }
-  }
-  document.getElementById('gate-yes').addEventListener('click', function () {
-    sessionStorage.setItem('usps-age-ok', '1');
-    flow();
-  });
-  document.getElementById('gate-no').addEventListener('click', function () {
-    document.getElementById('gate-msg').textContent = 'Come back when you are 21. 🏄‍♂️';
-  });
+  var ACC_MOCKUPS = [
+    { img: 'img-acc-beanie.webp', name: 'Beanie' },
+    { img: 'img-acc-trucker-cap.webp', name: 'Trucker Cap' },
+    { img: 'img-acc-socks.webp', name: 'Crew Socks' },
+    { img: 'img-acc-duffel.webp', name: 'Duffel Bag' },
+    { img: 'img-acc-keychain-set.webp', name: 'Keychain Set' },
+    { img: 'img-acc-sticker-pack.webp', name: 'Sticker Pack' }
+  ];
+  // Second wave of accessory mockups. Each one joins the rail only
+  // once its photo file is actually on the server (probed below),
+  // always in this order, after the six above.
+  var ACC_MOCKUPS_EXTRA = [
+    { img: 'img-acc-phonecase.webp', name: 'Phone Case' },
+    { img: 'img-acc-plush.webp', name: 'Plush Panda Charm' },
+    { img: 'img-acc-tote.webp', name: 'Tote Bag' },
+    { img: 'img-acc-freshener.webp', name: 'Badge Air Freshener' }
+  ];
+  var ITEMS = [];
+  var activeCat = 'All';
+  var onlyNew = false;
+  var query = '';
+  var pendingFilter = null;
 
-  // ---------- door code gate ----------
-  // The pass is remembered for 2 hours from when the code was last typed,
-  // stored as "code|timestamp". Inside that window tab switches, app
-  // switches and refreshes never re-prompt; once it lapses the gate asks
-  // again, so a phone that changes hands later doesn't open on an old
-  // pass. A stored pass from before this change carries no timestamp and
-  // counts as expired (one re-prompt, then the new window applies).
-  var DOOR_TTL = 2 * 60 * 60 * 1000;
-  function doorPassed() {
-    if (!SETTINGS.door_code) return true;
-    var raw = localStorage.getItem('usps-door') || '';
-    var cut = raw.lastIndexOf('|');
-    if (cut < 0) return false;
-    if (raw.slice(0, cut) !== SETTINGS.door_code.toLowerCase()) return false;
-    var enteredAt = parseInt(raw.slice(cut + 1), 10);
-    if (!enteredAt || isNaN(enteredAt)) return false;
-    if (Date.now() - enteredAt > DOOR_TTL) {
-      try { localStorage.removeItem('usps-door'); } catch (e) {}
-      return false;
-    }
-    return true;
-  }
-  function checkDoor() { flow(); }
-  function tryDoor() {
-    var v = document.getElementById('door-input').value.trim();
-    if (SETTINGS.door_code && v.toLowerCase() === SETTINGS.door_code.toLowerCase()) {
-      localStorage.setItem('usps-door', v.toLowerCase() + '|' + Date.now());
-      checkDoor();
-    } else {
-      document.getElementById('door-msg').textContent = 'That code is not it — check with whoever sent you. 🛑';
-    }
-  }
-  document.getElementById('door-btn').addEventListener('click', tryDoor);
-  document.getElementById('door-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryDoor(); });
-
-  // ---------- navigation ----------
-  var VIEWS = ['home', 'category', 'search', 'cart', 'book', 'faq', 'about', 'reviews', 'account'];
-  function show(view) {
-    VIEWS.forEach(function (v) {
-      document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
-    });
-    document.querySelectorAll('.tabbar .tab[data-nav]').forEach(function (t) {
-      t.classList.toggle('active', t.getAttribute('data-nav') === view);
-    });
-    window.scrollTo({ top: 0 });
-  }
-  document.addEventListener('click', function (e) {
-    var n = e.target.closest('[data-nav]');
-    if (n) show(n.getAttribute('data-nav'));
-  });
-  document.getElementById('profile-btn').addEventListener('click', function () { show('account'); });
-
-  // ---------- helpers ----------
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function money(text) {
-    var n = parseFloat(String(text || '').replace(/[^0-9.]/g, ''));
+  function mediaOf(item) { return (item.media && item.media.length) ? item.media : []; }
+  // Colorways live on the item as variants: [{label, image}, ...].
+  // One listing per design - the colors are options inside it, not
+  // separate listings. Guarded: items saved before the variants
+  // column existed simply have no colors.
+  function variantsOf(item) {
+    var v = (item && item.variants) || [];
+    if (!Array.isArray(v)) return [];
+    return v.filter(function (x) { return x && x.label && x.image; });
+  }
+  function coverOf(item) {
+    var vs = variantsOf(item);
+    if (vs.length) return vs[0].image;
+    var img = mediaOf(item).filter(function (m) { return m.t === 'img'; })[0];
+    return img ? img.u : '';
+  }
+
+  // ---------- marquee ----------
+  function setMarquee(text) {
+    var t = (text || 'LIMITED RELEASES - NO RESTOCKS').toUpperCase();
+    var chunk = '';
+    for (var i = 0; i < 6; i++) chunk += '<span>' + esc(t) + '</span><span class="dot">&#9679;</span><span>USPS BY SOSSA</span><span class="dot">&#9679;</span><span>LOS ANGELES</span><span class="dot">&#9679;</span>';
+    var mt = document.getElementById('marquee-track');
+    var mhtml = chunk + chunk;
+    if (mt.innerHTML !== mhtml) mt.innerHTML = mhtml;
+  }
+  setMarquee();
+
+  // ---------- drawer menu ----------
+  var drawer = document.getElementById('drawer');
+  var backdrop = document.getElementById('drawer-backdrop');
+  function openDrawer() {
+    closeCartDrawer();
+    drawer.classList.add('open');
+    backdrop.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeDrawer() {
+    drawer.classList.remove('open');
+    backdrop.classList.add('hidden');
+    collapseShopMenu();
+    if (document.getElementById('modal').classList.contains('hidden')) document.body.style.overflow = '';
+  }
+  function collapseShopMenu() {
+    var wrap = document.getElementById('drawer-cats-wrap');
+    var toggle = document.getElementById('drawer-shop-toggle');
+    if (!wrap || !toggle) return;
+    wrap.classList.add('hidden');
+    toggle.setAttribute('aria-expanded', 'false');
+    document.getElementById('drawer-chevron').textContent = '+';
+  }
+  document.getElementById('drawer-shop-toggle').addEventListener('click', function () {
+    var wrap = document.getElementById('drawer-cats-wrap');
+    var opening = wrap.classList.contains('hidden');
+    wrap.classList.toggle('hidden', !opening);
+    this.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    document.getElementById('drawer-chevron').textContent = opening ? '\u2212' : '+';
+  });
+  document.getElementById('menu-btn').addEventListener('click', openDrawer);
+  document.getElementById('drawer-x').addEventListener('click', closeDrawer);
+  backdrop.addEventListener('click', function () { closeDrawer(); closeCartDrawer(); });
+  drawer.addEventListener('click', function (e) { if (e.target.closest('a')) closeDrawer(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeDrawer(); closeCartDrawer(); closeLightbox(); closeSearch(); }
+  });
+  function renderDrawerCats() {
+    var el = document.getElementById('drawer-cats');
+    var html = shopCats().map(function (c) {
+      return '<a href="#/shop" data-drawer-cat="' + esc(c) + '">' + esc(c) + '</a>';
+    }).join('');
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+  document.getElementById('drawer-cats').addEventListener('click', function (e) {
+    var a = e.target.closest('[data-drawer-cat]'); if (a) goShop(a.getAttribute('data-drawer-cat'));
+  });
+  document.getElementById('drawer-shopall').addEventListener('click', function () { goShop('All'); });
+
+  // ---------- cart ----------
+  var CART_KEY = 'usps-apparel-cart';
+  var cart = [];
+  try {
+    var savedCart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+    if (Array.isArray(savedCart)) cart = savedCart;
+  } catch (e) { cart = []; }
+  var cartDrawer = document.getElementById('cart-drawer');
+  function priceNum(p) {
+    var n = parseFloat(String(p == null ? '' : p).replace(/[^0-9.]/g, ''));
     return isNaN(n) ? 0 : n;
   }
-  function stars(n) {
-    var s = ''; for (var i = 0; i < 5; i++) s += i < n ? '⭐' : '☆'; return s;
+  function fmtPrice(n) {
+    n = Number(n) || 0;
+    return (n % 1 === 0)
+      ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: 0 })
+      : '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-
-  var cfg = window.USPS_CONFIG || {};
-  var configured = cfg.SUPABASE_URL && cfg.SUPABASE_URL.indexOf('PASTE') !== 0;
-  var db = configured ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
-
-  var SETTINGS = {};
-  var ITEMS = [];
-  var CATS = [];
-
-  function smsHref(body) {
-    if (!SETTINGS.phone) return 'https://tatohome.org/uspsorders';
-    return 'sms:' + SETTINGS.phone.replace(/[^+\d]/g, '') + '?&body=' + encodeURIComponent(body || SETTINGS.sms_script || '');
+  function cartCount() {
+    return cart.reduce(function (sum, l) { return sum + (l.qty || 0); }, 0);
   }
-  var DEFAULT_QUESTION_SCRIPT = "What's up — I have a question about products or rates. 🏄‍♂️";
-  function wireSmsLinks() {
-    document.querySelectorAll('[data-sms-link]').forEach(function (a) {
-      var body = a.getAttribute('data-sms-kind') === 'question'
-        ? (SETTINGS.sms_script_question || DEFAULT_QUESTION_SCRIPT) : null;
-      a.setAttribute('href', smsHref(body));
-      if (!SETTINGS.phone) { a.setAttribute('target', '_blank'); }
-    });
-    var tb = document.getElementById('text-btn'); // legacy id, harmless if absent
-    if (tb) tb.classList.add('hidden');
+  function cartTotal() {
+    return cart.reduce(function (sum, l) { return sum + priceNum(l.price) * (l.qty || 0); }, 0);
   }
-
+  function updateBadge() {
+    var badge = document.getElementById('cart-count');
+    var n = cartCount();
+    badge.textContent = n;
+    badge.classList.toggle('hidden', n === 0);
+  }
+  function saveCart() {
+    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {}
+    updateBadge();
+  }
+  function clearCart() {
+    cart = [];
+    saveCart();
+    renderCart();
+  }
+  function addToCart(item, size, qty, color) {
+    size = size || '';
+    color = color || '';
+    qty = Math.max(1, Math.min(9, qty || 1));
+    var oneOfOne = isCloset(item);
+    if (oneOfOne) qty = 1; // closet pieces exist once - never more
+    var found = cart.filter(function (l) {
+      return String(l.id) === String(item.id) && (l.size || '') === size && (l.color || '') === color;
+    })[0];
+    if (found) { if (!oneOfOne) found.qty += qty; }
+    else {
+      var img = coverOf(item);
+      if (color) {
+        var v = variantsOf(item).filter(function (x) { return x.label === color; })[0];
+        if (v) img = v.image;
+      }
+      cart.push({ id: item.id, name: item.name, price: priceNum(item.price), size: size, color: color, qty: qty, image: img, closet: oneOfOne ? 1 : 0 });
+    }
+    saveCart();
+    renderCart();
+  }
+  function renderCart() {
+    var box = document.getElementById('cart-items');
+    document.getElementById('cart-empty').classList.toggle('hidden', cart.length > 0);
+    document.getElementById('cart-foot').classList.toggle('hidden', cart.length === 0);
+    document.getElementById('cart-sent').classList.add('hidden');
+    box.innerHTML = cart.map(function (l, i) {
+      var thumb = l.image ? '<img class="cart-thumb" src="' + esc(l.image) + '" alt="">'
+                          : '<img class="cart-thumb" src="logo.png" alt="">';
+      var meta = (l.color ? 'Color ' + esc(l.color) + ' - ' : '') + (l.size ? 'Size ' + esc(l.size) + ' - ' : '') + fmtPrice(l.price);
+      return '<div class="cart-line">' + thumb +
+        '<div class="cart-info"><div class="cart-name">' + esc(l.name) + '</div>' +
+        '<div class="cart-meta">' + meta + '</div>' +
+        '<div class="cart-qty">' + (l.closet
+          ? '<span>1</span>'
+          : '<button data-dec="' + i + '" aria-label="One less">&#8722;</button>' +
+            '<span>' + l.qty + '</span>' +
+            '<button data-inc="' + i + '" aria-label="One more">+</button>') + '</div></div>' +
+        '<div class="cart-side"><button class="cart-remove" data-remove="' + i + '" aria-label="Remove from cart">&times;</button>' +
+        '<div class="cart-linetotal">' + fmtPrice(priceNum(l.price) * l.qty) + '</div></div></div>';
+    }).join('');
+    document.getElementById('cart-subtotal').textContent = fmtPrice(cartTotal());
+    updateBadge();
+  }
+  function openCartDrawer() {
+    closeDrawer();
+    cartDrawer.classList.add('open');
+    backdrop.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    renderCart();
+  }
+  function closeCartDrawer() {
+    cartDrawer.classList.remove('open');
+    backdrop.classList.add('hidden');
+    if (document.getElementById('modal').classList.contains('hidden')) document.body.style.overflow = '';
+  }
+  document.getElementById('cart-btn').addEventListener('click', openCartDrawer);
+  document.getElementById('cart-x').addEventListener('click', closeCartDrawer);
+  cartDrawer.addEventListener('click', function (e) { if (e.target.closest('a')) closeCartDrawer(); });
+  document.getElementById('cart-items').addEventListener('click', function (e) {
+    var inc = e.target.closest('[data-inc]');
+    var dec = e.target.closest('[data-dec]');
+    var rem = e.target.closest('[data-remove]');
+    if (inc) { cart[parseInt(inc.getAttribute('data-inc'), 10)].qty += 1; }
+    else if (dec) {
+      var line = cart[parseInt(dec.getAttribute('data-dec'), 10)];
+      line.qty = Math.max(1, line.qty - 1);
+    }
+    else if (rem) { cart.splice(parseInt(rem.getAttribute('data-remove'), 10), 1); }
+    else return;
+    saveCart();
+    renderCart();
+  });
   // ---------- order tap log ----------
-  // Orders finish inside the customer's own text/DM apps, so the
-  // site can never see whether one actually went out. What it CAN
-  // see is the tap: every order action drops a best-effort row
-  // into order_events, which the admin reads as "Order taps". The
-  // insert is fire-and-forget - it never blocks or delays the
-  // handoff, and any failure (the order-events paste not run yet,
-  // offline) is silent to the customer.
+  // Orders finish inside the customer's own DM app, so the shop
+  // can never see whether one actually went out. What it CAN see
+  // is the tap: SEND ORDER and DM to Order each drop a best-effort
+  // row into apparel_order_events, which the admin reads as
+  // "Order taps". Fire-and-forget - never blocks the copy or the
+  // IG handoff, and any failure (the apparel-order-events paste
+  // not run yet, offline) is silent to the customer.
   function logOrderTap(channel, summary) {
     try {
       if (!db) return;
-      db.from('order_events').insert({
+      db.from('apparel_order_events').insert({
         channel: channel,
         summary: String(summary || '').slice(0, 500)
       }).then(function () {}, function () {});
     } catch (e) {}
   }
-  // The prewritten SMS buttons (Message / Contact / the Questions
-  // card) are plain sms: links - one delegated listener catches
-  // every tap without touching their navigation.
-  document.addEventListener('click', function (e) {
-    var a = e.target && e.target.closest ? e.target.closest('[data-sms-link]') : null;
-    if (!a) return;
-    var question = a.getAttribute('data-sms-kind') === 'question';
-    var body = question ? (SETTINGS.sms_script_question || DEFAULT_QUESTION_SCRIPT) : (SETTINGS.sms_script || '');
-    logOrderTap('text', (question ? 'Question text: ' : 'Message text: ') + String(body).slice(0, 160));
+  document.getElementById('modal-dm').addEventListener('click', function () {
+    if (!curItem) return;
+    logOrderTap('dm', curItem.name +
+      (curColor ? ' — ' + curColor : '') +
+      (curSize ? ' — Size ' + curSize : '') +
+      (curQty > 1 ? ' — x' + curQty : '') +
+      (curItem.price ? ' — ' + curItem.price : '') +
+      (curItem.sold_out ? ' (sold out — DM to ask)' : ''));
   });
 
-  // ---------- cart ----------
-  var cart = [];
-  try { cart = JSON.parse(localStorage.getItem('usps-cart') || '[]'); } catch (e) { cart = []; }
-  function saveCart() {
-    localStorage.setItem('usps-cart', JSON.stringify(cart));
-    var n = cart.reduce(function (a, c) { return a + c.qty; }, 0);
-    var badge = document.getElementById('cart-count');
-    badge.textContent = n; badge.classList.toggle('hidden', n === 0);
-    renderCart();
+  function buildOrderText() {
+    var lines = ['USPS APPAREL ORDER:'];
+    cart.forEach(function (l) {
+      lines.push(l.qty + 'x ' + l.name + (l.color ? ' \u2014 ' + l.color : '') +
+        (l.size ? ' \u2014 ' + l.size : '') +
+        ' - ' + fmtPrice(priceNum(l.price) * l.qty));
+    });
+    lines.push('Total: ' + fmtPrice(cartTotal()));
+    return lines.join('\n');
   }
-  function addToCart(id, qty) {
-    var line = cart.filter(function (c) { return c.id === id; })[0];
-    if (line) line.qty += qty; else cart.push({ id: id, qty: qty });
-    saveCart();
+  function showCartSent(copied, orderText) {
+    document.getElementById('cart-sent').classList.remove('hidden');
+    document.getElementById('cart-sent-line').classList.toggle('hidden', !copied);
+    document.getElementById('cart-order-box-wrap').classList.toggle('hidden', copied);
+    if (!copied) {
+      var ta = document.getElementById('cart-order-text');
+      ta.value = orderText;
+      ta.focus();
+      ta.select();
+    }
   }
-  function renderCart() {
-    var wrap = document.getElementById('cart-items');
-    var empty = document.getElementById('cart-empty');
-    var order = document.getElementById('cart-order');
-    if (!cart.length) { wrap.innerHTML = ''; empty.classList.remove('hidden'); order.classList.add('hidden'); return; }
-    empty.classList.add('hidden'); order.classList.remove('hidden');
-    var total = 0;
-    wrap.innerHTML = cart.map(function (line) {
-      var it = ITEMS.filter(function (i) { return i.id === line.id; })[0];
-      if (!it) return '';
-      var lineTotal = money(it.price) * line.qty; total += lineTotal;
-      return '<div class="cart-line"><div><strong>' + esc(it.name) + '</strong><br>' +
-        '<span class="note">' + esc(it.price) + ' each</span></div>' +
-        '<div class="qty-row small"><button class="qty-btn" data-dec="' + it.id + '">−</button><span>' + line.qty + '</span>' +
-        '<button class="qty-btn" data-inc="' + it.id + '">+</button>' +
-        '<button class="qty-btn danger" data-rem="' + it.id + '">✕</button></div>' +
-        '<div class="line-total">$' + lineTotal.toFixed(2).replace(/\.00$/, '') + '</div></div>';
+  document.getElementById('cart-send').addEventListener('click', function () {
+    if (!cart.length) return;
+    var orderText = buildOrderText();
+    logOrderTap('dm', orderText);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(orderText).then(
+        function () { showCartSent(true, orderText); },
+        function () { showCartSent(false, orderText); }
+      );
+    } else {
+      showCartSent(false, orderText);
+    }
+  });
+  document.getElementById('cart-clear').addEventListener('click', function () {
+    clearCart();
+  });
+
+  // ---------- tiles ----------
+  // Resolution order per category: (1) the owner's pinned photo,
+  // (2) the owner's base photo, (3) the dedicated house photo in
+  // TILE_IMG. Tiles NEVER borrow a listing photo — each collection
+  // keeps its own artwork, so the tiles never duplicate the pieces
+  // in New Drops or the shop. Pins and bases live in tiles_text on
+  // the settings row as "Category | pin | base" lines (managed in
+  // the admin COLLECTION TILES section); older two-field lines
+  // ("Category | photo link") still read as a pin.
+  var TILE_PINS = {};
+  var TILE_BASES = {};
+  function parseTiles(text) {
+    TILE_PINS = {};
+    TILE_BASES = {};
+    String(text || '').split('\n').forEach(function (line) {
+      var parts = line.split('|');
+      if (parts.length < 2) return;
+      var c = parts[0].trim();
+      var pin = (parts[1] || '').trim();
+      var base = (parts[2] || '').trim();
+      if (!c) return;
+      if (isClosetCat(c)) return; // the closet is never a collection tile - a tiles_text line cannot resurrect it
+      if (pin) TILE_PINS[canonCat(c)] = pin;
+      if (base) TILE_BASES[canonCat(c)] = base;
+    });
+  }
+  function tileImgFor(c) {
+    var key = canonCat(c);
+    if (TILE_PINS[key]) return TILE_PINS[key];
+    if (TILE_BASES[key]) return TILE_BASES[key];
+    return TILE_IMG[c] || TILE_IMG[key] || '';
+  }
+  function renderTiles() {
+    var el = document.getElementById('tiles');
+    var html = shopCats().map(function (c) {
+      var img = tileImgFor(c);
+      var pic = img ? '<img src="' + esc(img) + '" alt="' + esc(c) + ' collection" loading="lazy">'
+                     : '<img src="logo.png" alt="" class="tile-logo">';
+      return '<button class="tile" data-cat="' + esc(c) + '">' +
+        pic + '<span>' + esc(c) + '</span></button>';
     }).join('');
-    document.getElementById('cart-total').textContent = '$' + total.toFixed(2).replace(/\.00$/, '');
+    if (el.innerHTML !== html) el.innerHTML = html;
   }
-  document.getElementById('cart-items').addEventListener('click', function (e) {
-    var inc = e.target.getAttribute('data-inc'), dec = e.target.getAttribute('data-dec'), rem = e.target.getAttribute('data-rem');
-    if (inc) { cart.filter(function (c) { return c.id === inc; })[0].qty++; saveCart(); }
-    if (dec) { var l = cart.filter(function (c) { return c.id === dec; })[0]; l.qty--; if (l.qty < 1) cart = cart.filter(function (c) { return c.id !== dec; }); saveCart(); }
-    if (rem) { cart = cart.filter(function (c) { return c.id !== rem; }); saveCart(); }
-  });
-  document.getElementById('quick-order').addEventListener('click', function () {
-    var name = document.getElementById('order-name').value.trim();
-    var ig = document.getElementById('order-ig').value.trim();
-    var lines = cart.map(function (line) {
-      var it = ITEMS.filter(function (i) { return i.id === line.id; })[0];
-      return it ? '• ' + it.name + ' x' + line.qty + ' — ' + it.price : '';
-    }).filter(Boolean);
-    var total = document.getElementById('cart-total').textContent;
-    var body = 'US Pack Service — Quick Order 🏄‍♂️\n' + lines.join('\n') +
-      '\nTotal: ' + total + '\nName: ' + name + '\nIG: ' + ig;
-    logOrderTap('text', 'Quick Order — ' + cart.map(function (line) {
-      var it = ITEMS.filter(function (i) { return i.id === line.id; })[0];
-      return it ? it.name + ' x' + line.qty : '';
-    }).filter(Boolean).join(', ') + ' · Total: ' + total +
-      (name ? ' · Name: ' + name : '') + (ig ? ' · IG: ' + ig : ''));
-    window.location.href = smsHref(body);
+  document.getElementById('tiles').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-cat]'); if (!t) return;
+    goShop(t.getAttribute('data-cat'));
   });
 
-  // ---------- item cards + modal ----------
-  var modalItem = null, modalQty = 1;
-  function mediaOf(item) {
-    if (item.media && item.media.length) return item.media;
-    var m = [];
-    if (item.photo_url) m.push({ t: 'img', u: item.photo_url });
-    if (item.video_url) m.push({ t: 'vid', u: item.video_url });
-    return m;
+  // ---------- shop view: chips + filters ----------
+  function setCat(c) {
+    activeCat = canonCat(c);
+    onlyNew = false;
+    renderChips();
+    renderGrid();
+  }
+  function setNewFilter() {
+    activeCat = 'All';
+    onlyNew = true;
+    renderChips();
+    renderGrid();
+  }
+  function applyFilter(f) {
+    if (f === '__new') setNewFilter();
+    else setCat(f || 'All');
+  }
+  function renderChips() {
+    var names = ['All', 'New'].concat(shopCats());
+    var el = document.getElementById('shop-chips');
+    var html = names.map(function (c) {
+      var on = (c === 'New') ? onlyNew : (!onlyNew && canonCat(c) === activeCat);
+      return '<button class="chip' + (on ? ' on' : '') + '" data-chip="' + esc(c) + '">' + esc(c) + '</button>';
+    }).join('');
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+  document.getElementById('shop-chips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-chip]'); if (!b) return;
+    var c = b.getAttribute('data-chip');
+    if (c === 'New') setNewFilter(); else setCat(c);
+  });
+  function goShop(filter) {
+    pendingFilter = filter;
+    if (currentRoute() === 'shop') { applyRoute(); }
+    else location.hash = '#/shop';
+  }
+  document.querySelectorAll('[data-goto]').forEach(function (a) {
+    a.addEventListener('click', function () { pendingFilter = a.getAttribute('data-goto'); });
+  });
+
+  // ---------- header search strip ----------
+  var searchStrip = document.getElementById('search-strip');
+  var searchInput = document.getElementById('search');
+  var searchBtn = document.getElementById('top-search');
+  function closeSearch() {
+    searchStrip.classList.add('hidden');
+    searchBtn.setAttribute('aria-expanded', 'false');
+  }
+  searchBtn.addEventListener('click', function () {
+    var opening = searchStrip.classList.contains('hidden');
+    searchStrip.classList.toggle('hidden', !opening);
+    searchBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    if (opening) searchInput.focus({ preventScroll: true });
+  });
+  searchInput.addEventListener('input', function (e) {
+    query = e.target.value.trim().toLowerCase();
+    setCat('All');
+    if (currentRoute() !== 'shop') location.hash = '#/shop';
+  });
+
+  // ---------- cards, grid, rails ----------
+  // Every card photo sits in the same square frame (cover crop, see
+  // style.css). A few of the owner's tall phone photos need their
+  // crop window shifted so the piece stays in frame - keyed by photo
+  // file name; anything not listed crops from the center. A focal
+  // set on the piece itself in the admin overrides this map.
+  var CARD_FOCAL = {
+    'closet-hermes-belt.jpg': 'center 40%',
+    'closet-fendi-shorts.jpg': 'center 55%',
+    'closet-celine-pants.jpg': 'center 30%'
+  };
+  function focalOf(item, url) {
+    // A focal set on the piece itself in the admin ("X% Y%") wins
+    // over the built-in filename defaults below.
+    if (item && item.focal) {
+      var f = String(item.focal).trim();
+      if (f) return f;
+    }
+    var base = String(url || '').split('/').pop().split('?')[0];
+    return CARD_FOCAL[base] || '';
   }
   function card(item) {
     var tags = '';
-    if (item.sold_out) tags = '<span class="tag sold">SOLD OUT</span>';
-    else if (item.is_new) tags = '<span class="tag">NEW DROP</span>';
-    var media = mediaOf(item);
-    var video = media.some(function (m) { return m.t === 'vid'; }) ? '<span class="tag video">🎬 Video</span>' : '';
-    var firstImg = media.filter(function (m) { return m.t === 'img'; })[0];
-    var cover = item.photo_url || (firstImg ? firstImg.u : '');
-    // A focal set on the item itself in the admin ("X% Y%") tells
-    // the card crop where to center; anything unset crops from
-    // the middle, as before.
-    var focal = item.focal ? String(item.focal).trim() : '';
-    var photo = cover ? '<img src="' + esc(cover) + '" alt=""' +
-      (focal ? ' style="object-position:' + esc(focal) + '"' : '') + '>' : '<div class="no-photo">📦</div>';
-    return '<div class="card" data-item="' + item.id + '">' + tags + video + photo +
+    if (item.is_new && !item.sold_out) tags = '<span class="tag">New</span>';
+    // Sold out is not a corner tag anymore: the photo itself gets
+    // stamped (see .sold-stamp in style.css) and desaturated.
+    var stamp = item.sold_out ? '<span class="sold-stamp">Sold</span>' : '';
+    var cover = coverOf(item);
+    var focal = cover ? focalOf(item, cover) : '';
+    var photo = cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy"' +
+      (focal ? ' style="object-position:' + focal + '"' : '') + '>'
+      : '<div class="no-photo"><img src="logo.png" alt=""></div>';
+    var vcount = variantsOf(item).length;
+    return '<div class="card' + (item.sold_out ? ' soldout' : '') + '" data-item="' + item.id + '">' + tags +
+      '<div class="card-photo">' + photo + stamp + '</div>' +
       '<div class="card-body"><div class="card-name">' + esc(item.name) + '</div>' +
-      (item.price ? '<div class="card-price">' + esc(item.price) + '</div>' : '') + '</div></div>';
+      (item.price ? '<div class="card-price">' + esc(item.price) + '</div>' : '') +
+      (vcount > 1 ? '<div class="card-colors">+' + vcount + ' colors</div>' : '') +
+      (item.category ? '<div class="card-cat">' + esc(item.category) + '</div>' : '') +
+      '</div></div>';
+  }
+  function renderGrid() {
+    var list = ITEMS.filter(function (i) {
+      if (isCloset(i)) return false; // the closet lives on its own page
+      if (onlyNew && !i.is_new) return false;
+      if (activeCat !== 'All' && canonCat(i.category) !== activeCat) return false;
+      if (query && (i.name + ' ' + (i.category || '') + ' ' + (i.details || '') + ' ' + variantsOf(i).map(function (v) { return v.label; }).join(' ')).toLowerCase().indexOf(query) === -1) return false;
+      return true;
+    });
+    var gridEl = document.getElementById('grid');
+    var gridHtml = list.map(card).join('');
+    if (gridEl.innerHTML !== gridHtml) gridEl.innerHTML = gridHtml;
+    document.getElementById('empty').classList.toggle('hidden',
+      ITEMS.some(function (i) { return !isCloset(i); }));
+    document.getElementById('drop-count').textContent = ITEMS.length
+      ? list.length + (list.length === 1 ? ' piece' : ' pieces') + ' showing' : '';
+  }
+  // One order everywhere pieces are listed: the owner's drag order
+  // (sort ascending), with created_at ascending only as a tiebreak -
+  // the same order the items query loads and the shop grid shows.
+  // The homepage rails used to re-sort by created_at (newest first),
+  // so a drag in the admin never changed the front page.
+  function bySort(a, b) {
+    var sa = (a.sort === null || a.sort === undefined) ? null : Number(a.sort);
+    var sb = (b.sort === null || b.sort === undefined) ? null : Number(b.sort);
+    if (sa !== sb) {
+      if (sa === null) return 1;
+      if (sb === null) return -1;
+      return sa - sb;
+    }
+    return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+  }
+  function viewCard(m) {
+    // View-only teaser card (mockup): name under the image, tap zooms.
+    return '<div class="card view-card" data-look="' + esc(m.img) + '">' +
+      '<img src="' + esc(m.img) + '" alt="" loading="lazy">' +
+      '<div class="card-body"><div class="card-name">' + esc(m.name) + '</div></div></div>';
+  }
+  // ---------- built-in content overrides (owner-managed) ----------
+  // content_text lines: piece id | photo link | state | name.
+  // For a built-in teaser the id is its photo's file name without
+  // the extension (img-acc-duffel for img-acc-duffel.webp); state is
+  // hide or gone, both of which keep the teaser off the rail, and
+  // the photo link swaps its picture. Pieces the owner adds in the
+  // admin have ids starting with custom-, carry their name in the
+  // fourth field, and render after the built-ins. The owner manages
+  // all of this in the admin BUILT-IN CONTENT section, without
+  // turning anything into a product. Empty or missing content_text
+  // leaves the teasers exactly as built in.
+  var CONTENT_OVERRIDES = {};
+  var CONTENT_CUSTOMS = [];
+  function parseContent(text) {
+    CONTENT_OVERRIDES = {};
+    CONTENT_CUSTOMS = [];
+    String(text || '').split('\n').forEach(function (line) {
+      var parts = line.split('|');
+      if (parts.length < 2) return;
+      var id = parts[0].trim();
+      var img = (parts[1] || '').trim();
+      var state = (parts[2] || '').trim();
+      if (!id) return;
+      if (id.indexOf('custom-') === 0) {
+        if (img && state !== 'hide' && state !== 'gone') {
+          CONTENT_CUSTOMS.push({ img: img, name: parts.slice(3).join('|').trim() });
+        }
+        return;
+      }
+      if (img || state === 'hide' || state === 'gone') {
+        CONTENT_OVERRIDES[id] = { img: img, hide: state === 'hide' || state === 'gone' };
+      }
+    });
+  }
+  function teaserId(img) {
+    return String(img || '').split('/').pop().replace(/\.[a-z0-9]+$/i, '');
+  }
+  function visibleTeasers() {
+    var list = ACC_MOCKUPS.map(function (m) {
+      var o = CONTENT_OVERRIDES[teaserId(m.img)];
+      if (o && o.hide) return null;
+      return { img: (o && o.img) ? o.img : m.img, name: m.name };
+    }).filter(function (m) { return m; });
+    CONTENT_CUSTOMS.forEach(function (c) { list.push({ img: c.img, name: c.name }); });
+    return list;
+  }
+  // Homepage rails are a taste, not the whole shelf: each one
+  // shows at most the first RAIL_CAP pieces in the owner's order
+  // (7 - the 710 nod). The rest live behind the View All links and
+  // the section pages, which always stay complete.
+  var RAIL_CAP = 7;
+  function renderRails() {
+    // New Drops shows only when flagged pieces exist.
+    var flagged = ITEMS.filter(function (i) { return i.is_new && !isCloset(i); }).sort(bySort);
+    document.getElementById('new').classList.toggle('hidden', flagged.length === 0);
+    var rnEl = document.getElementById('rail-new');
+    var rnHtml = flagged.slice(0, RAIL_CAP).map(card).join('');
+    if (rnEl.innerHTML !== rnHtml) rnEl.innerHTML = rnHtml;
+    // Featured rails are always visible: real product cards once the
+    // category has products, mockup teaser cards until then.
+    var acc = ITEMS.filter(function (i) { return i.category === 'Accessories'; }).sort(bySort);
+    var teasers = acc.length ? [] : visibleTeasers();
+    var raEl = document.getElementById('rail-acc');
+    var raHtml = acc.length ? acc.slice(0, RAIL_CAP).map(card).join('') : teasers.map(viewCard).join('');
+    if (raEl.innerHTML !== raHtml) raEl.innerHTML = raHtml;
+    // If every teaser is hidden and no real pieces exist, the whole
+    // Accessories section folds away instead of showing an empty rail.
+    document.getElementById('accessories').classList.toggle('hidden', acc.length === 0 && teasers.length === 0);
+  }
+  // Probe the second-wave accessory photos: when a file loads, its
+  // card takes its place in the rail (order preserved by splice slot).
+  ACC_MOCKUPS_EXTRA.forEach(function (m, idx) {
+    var probe = new Image();
+    probe.onload = function () {
+      ACC_MOCKUPS.splice(6 + idx, 0, m);
+      renderRails();
+    };
+    probe.src = m.img;
+  });
+
+  // ---------- modal + zoom lightbox ----------
+  var curMedia = [];
+  var curIdx = 0;
+  var curItem = null;
+  var curSize = null;
+  var curColor = null;
+  var curQty = 1;
+  function sizeList(item) {
+    if (!item || !item.sizes || /one\s*size/i.test(String(item.sizes))) return [];
+    var parts = String(item.sizes).split(/[,\/]/).map(function (s) { return s.trim(); })
+      .filter(function (s) { return s; });
+    if (parts.length === 1 && /\s/.test(parts[0])) {
+      parts = parts[0].split(/\s+/).filter(function (s) { return s; });
+    }
+    // No cap on the number of options: phone cases carry one option
+    // per phone model (8+ long names), and a cap here used to silently
+    // hide ALL sizes on the piece's page once a list passed 8 entries -
+    // the piece looked like it never updated.
+    return parts;
+  }
+  // The options a piece's page actually offers. A closet piece is
+  // one-of-one: its whole sizes value IS the single option ("EU 42",
+  // "Men's M") and must never be split into pieces by the parser.
+  function sizeOptions(item) {
+    if (isCloset(item)) {
+      var s = String((item && item.sizes) || '').trim();
+      return s ? [s] : [];
+    }
+    return sizeList(item);
+  }
+  // Gallery thumb labels never guess at angles: the owner's
+  // photos are not ordered front/back, so a position label lied
+  // (a neckline close-up wore a BACK tag). The first photo is the
+  // COVER - the same word the admin tags it with - and the rest
+  // are plain numbers.
+  function angleLabel(i) { return i === 0 ? 'COVER' : String(i + 1); }
+  function syncModalUI() {
+    var ds = document.getElementById('mdots');
+    if (ds) for (var i = 0; i < ds.children.length; i++) ds.children[i].className = 'mdot' + (i === curIdx ? ' on' : '');
+    var th = document.getElementById('mthumbs');
+    if (th) for (var j = 0; j < th.children.length; j++) th.children[j].classList.toggle('on', j === curIdx);
+    var z = document.getElementById('mzoom');
+    if (z) z.style.display = (curMedia[curIdx] && curMedia[curIdx].t === 'img') ? 'flex' : 'none';
+    // Colorway pieces: the slides ARE the colors, so whichever slide
+    // is showing is the selected color - keep the chips in step.
+    var vs = variantsOf(curItem);
+    if (vs.length && vs[curIdx]) {
+      curColor = vs[curIdx].label;
+      var cc = document.getElementById('modal-colors');
+      if (cc) for (var k = 0; k < cc.children.length; k++) {
+        var ci = cc.children[k].getAttribute ? cc.children[k].getAttribute('data-color') : null;
+        if (ci !== null && ci !== undefined) {
+          cc.children[k].classList.toggle('on', parseInt(ci, 10) === curIdx);
+        }
+      }
+    }
+  }
+  function goSlide(idx) {
+    var track = document.getElementById('mtrack'); if (!track) return;
+    curIdx = Math.max(0, Math.min(curMedia.length - 1, idx));
+    track.scrollTo({ left: curIdx * track.clientWidth, behavior: 'smooth' });
+    syncModalUI();
   }
   function openModal(item) {
-    if (!item || isHidden(item)) return; // a hidden item never opens
-    modalItem = item; modalQty = 1;
-    document.getElementById('qty').textContent = '1';
-    document.getElementById('modal-status').textContent = '';
-    var media = mediaOf(item);
+    if (!item || isHidden(item)) return; // a hidden piece never opens
+    curItem = item; // set first: syncModalUI reads it during setup
+    var vs = variantsOf(item);
+    // Colorway pieces get one slide per color, so tapping a color
+    // and swiping the photos are the same gesture. The first color
+    // is preselected.
+    curMedia = vs.length ? vs.map(function (v) { return { t: 'img', u: v.image }; }) : mediaOf(item);
+    curIdx = 0;
+    curColor = vs.length ? vs[0].label : null;
+    var media = curMedia;
     var slides = media.map(function (m) {
       return m.t === 'vid'
         ? '<div class="mslide"><video src="' + esc(m.u) + '" controls playsinline preload="metadata"></video></div>'
         : '<div class="mslide"><img src="' + esc(m.u) + '" alt=""></div>';
     }).join('');
-    if (!slides) slides = '<div class="mslide"><div class="no-photo big">📦</div></div>';
-    var mediaCount = media.length;
+    if (!slides) slides = '<div class="mslide"><div class="no-photo"><img src="logo.png" alt=""></div></div>';
     var dots = '';
-    for (var di = 0; di < mediaCount; di++) dots += '<span class="mdot' + (di === 0 ? ' on' : '') + '"></span>';
+    for (var d = 0; d < media.length; d++) dots += '<span class="mdot' + (d === 0 ? ' on' : '') + '"></span>';
+    var multi = media.length > 1;
+    var thumbs = '';
+    if (multi) {
+      thumbs = '<div class="mthumbs" id="mthumbs">' + media.map(function (m, i) {
+        var pic = m.t === 'vid'
+          ? '<span class="mthumb-vid">&#9654;</span>'
+          : '<img src="' + esc(m.u) + '" alt="">';
+        return '<button class="mthumb' + (i === 0 ? ' on' : '') + '" data-thumb="' + i + '">' + pic +
+          '<span class="mthumb-label">' + (vs.length ? esc(vs[i].label) : angleLabel(i)) + '</span></button>';
+      }).join('') + '</div>';
+    }
     document.getElementById('modal-media').innerHTML =
       '<div class="mtrack" id="mtrack">' + slides + '</div>' +
-      (mediaCount > 1 ? '<div class="mdots" id="mdots">' + dots + '</div><div class="mhint">&#8249; swipe &#8250;</div>' : '');
-    if (mediaCount > 1) {
-      var track = document.getElementById('mtrack');
-      track.addEventListener('scroll', function () {
-        var idx = Math.round(track.scrollLeft / track.clientWidth);
-        var dots = document.getElementById('mdots').children;
-        for (var d = 0; d < dots.length; d++) dots[d].className = 'mdot' + (d === idx ? ' on' : '');
-        var vids = track.querySelectorAll('video');
-        for (var v = 0; v < vids.length; v++) {
-          if (Math.abs(vids[v].parentElement.offsetLeft - track.scrollLeft) > track.clientWidth / 2) vids[v].pause();
-        }
-      }, { passive: true });
+      (multi ? '<button class="mnav prev" id="mprev" aria-label="Previous angle">&#8249;</button>' +
+               '<button class="mnav next" id="mnext" aria-label="Next angle">&#8250;</button>' : '') +
+      '<button class="mzoom" id="mzoom" aria-label="Zoom photo">&#8853;</button>' +
+      (multi ? '<div class="mdots" id="mdots">' + dots + '</div>' : '') +
+      (item.sold_out ? '<div class="stamp-layer"><span class="sold-stamp big">Sold</span></div>' : '') +
+      thumbs;
+    document.getElementById('modal-media').classList.toggle('soldout', !!item.sold_out);
+    var track = document.getElementById('mtrack');
+    track.addEventListener('scroll', function () {
+      curIdx = Math.max(0, Math.min(curMedia.length - 1, Math.round(track.scrollLeft / track.clientWidth)));
+      syncModalUI();
+      track.querySelectorAll('video').forEach(function (v) {
+        if (Math.abs(v.parentElement.offsetLeft - track.scrollLeft) > track.clientWidth / 2) v.pause();
+      });
+    }, { passive: true });
+    if (multi) {
+      document.getElementById('mprev').addEventListener('click', function () { goSlide(curIdx - 1); });
+      document.getElementById('mnext').addEventListener('click', function () { goSlide(curIdx + 1); });
+      document.getElementById('mthumbs').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-thumb]'); if (b) goSlide(parseInt(b.getAttribute('data-thumb'), 10));
+      });
     }
+    document.getElementById('mzoom').addEventListener('click', function () {
+      var m = curMedia[curIdx];
+      if (m && m.t === 'img') openLightbox(m.u);
+    });
+    syncModalUI();
+    document.getElementById('modal-tags').innerHTML =
+      (item.is_new && !item.sold_out ? '<span class="tag">New</span>' : '');
     document.getElementById('modal-name').textContent = item.name;
     document.getElementById('modal-price').textContent = item.price || '';
-    document.getElementById('modal-details').textContent = item.details || '';
-    document.getElementById('modal-add').textContent = item.sold_out ? 'SOLD OUT' : 'ADD TO CART';
-    document.getElementById('modal-add').disabled = !!item.sold_out;
+    curItem = item;
+    curSize = null;
+    curQty = 1;
+    document.getElementById('qty-num').textContent = '1';
+    // A details line can open with "Color: <value> · " - the color
+    // then gets its own labeled row next to Size (below) and the
+    // rest stays the details paragraph. No prefix: details render
+    // exactly as written.
+    var detText = String(item.details || '');
+    var detColor = '';
+    if (detText.indexOf('Color: ') === 0) {
+      var detRest = detText.slice(7);
+      var detCut = detRest.indexOf(' · ');
+      var detVal = (detCut === -1 ? detRest : detRest.slice(0, detCut)).trim();
+      if (detVal) {
+        detColor = detVal;
+        detText = detCut === -1 ? '' : detRest.slice(detCut + 3);
+      }
+    }
+    // One-of-one closet pieces have no quantity to pick: the row hides.
+    document.getElementById('modal-qty').classList.toggle('hidden', isCloset(item));
+    var sizes = sizeOptions(item);
+    var szEl = document.getElementById('modal-sizes');
+    szEl.classList.remove('need');
+    if (sizes.length) {
+      // A piece with exactly one option shows it already picked -
+      // there is nothing else it could be.
+      if (sizes.length === 1) curSize = sizes[0];
+      // One-of-one closet pieces: the single size is information,
+      // not a choice - a prefilled static chip, never a button.
+      var staticSize = isCloset(item) && sizes.length === 1;
+      szEl.innerHTML = '<span class="size-label">Size:</span>' + sizes.map(function (s) {
+        if (staticSize) return '<span class="size-chip on static">' + esc(s) + '</span>';
+        return '<button class="size-chip' + (sizes.length === 1 ? ' on' : '') + '" data-size="' + esc(s) + '">' + esc(s) + '</button>';
+      }).join('');
+    } else {
+      szEl.innerHTML = '';
+    }
+    var colEl = document.getElementById('modal-colors');
+    colEl.classList.remove('need');
+    if (vs.length > 1) {
+      colEl.innerHTML = '<span class="size-label">Color:</span>' + vs.map(function (v, i) {
+        return '<button class="size-chip' + (i === 0 ? ' on' : '') + '" data-color="' + i + '">' + esc(v.label) + '</button>';
+      }).join('');
+    } else if (detColor) {
+      // No colorways to pick from, but the details named the color:
+      // show it as a static, already-picked chip in the same row.
+      colEl.innerHTML = '<span class="size-label">Color:</span>' +
+        '<span class="size-chip on static">' + esc(detColor) + '</span>';
+    } else {
+      colEl.innerHTML = '';
+    }
+    document.getElementById('modal-error').classList.add('hidden');
+    var addBtn = document.getElementById('modal-add');
+    addBtn.disabled = !!item.sold_out;
+    addBtn.textContent = item.sold_out ? 'Sold Out' : 'Add to Cart';
+    document.getElementById('modal-details').textContent = detText;
+    var dm = document.getElementById('modal-dm');
+    dm.textContent = item.sold_out ? 'Sold Out - DM to Ask' : 'DM to Order';
     document.getElementById('modal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeModal() {
+    document.querySelectorAll('#modal-media video').forEach(function (v) { v.pause(); });
+    closeLightbox();
+    document.getElementById('modal').classList.add('hidden');
+    document.body.style.overflow = '';
   }
   document.addEventListener('click', function (e) {
     var c = e.target.closest('[data-item]');
@@ -454,201 +904,148 @@
       if (it) openModal(it);
     }
   });
-  function closeModal() {
-    var mv = document.querySelector('#modal-media video');
-    if (mv) mv.pause();
-    document.getElementById('modal').classList.add('hidden');
-  }
+  // Closet cards + mockup teaser cards open the zoom lightbox.
+  document.addEventListener('click', function (e) {
+    var f = e.target.closest('[data-look]');
+    if (f) openLightbox(f.getAttribute('data-look'));
+  });
   document.getElementById('modal-x').addEventListener('click', closeModal);
   document.getElementById('modal').addEventListener('click', function (e) {
     if (e.target === this) closeModal();
   });
-  document.getElementById('qty-minus').addEventListener('click', function () {
-    modalQty = Math.max(1, modalQty - 1); document.getElementById('qty').textContent = modalQty;
+  document.getElementById('modal-sizes').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-size]'); if (!b) return;
+    curSize = b.getAttribute('data-size');
+    this.querySelectorAll('.size-chip').forEach(function (ch) {
+      ch.classList.toggle('on', ch === b);
+    });
+    document.getElementById('modal-error').classList.add('hidden');
+    document.getElementById('modal-sizes').classList.remove('need');
   });
-  document.getElementById('qty-plus').addEventListener('click', function () {
-    modalQty++; document.getElementById('qty').textContent = modalQty;
+  document.getElementById('modal-colors').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-color]'); if (!b) return;
+    var idx = parseInt(b.getAttribute('data-color'), 10);
+    var vs = variantsOf(curItem);
+    if (vs[idx]) curColor = vs[idx].label;
+    document.getElementById('modal-error').classList.add('hidden');
+    document.getElementById('modal-colors').classList.remove('need');
+    goSlide(idx);
   });
+  function setQty(n) {
+    curQty = Math.max(1, Math.min(9, n));
+    document.getElementById('qty-num').textContent = String(curQty);
+  }
+  document.getElementById('qty-minus').addEventListener('click', function () { setQty(curQty - 1); });
+  document.getElementById('qty-plus').addEventListener('click', function () { setQty(curQty + 1); });
   document.getElementById('modal-add').addEventListener('click', function () {
-    if (!modalItem) return;
-    addToCart(modalItem.id, modalQty);
-    document.getElementById('modal-status').textContent = 'Added to cart ✅';
-    setTimeout(function () { document.getElementById('modal').classList.add('hidden'); show('cart'); }, 600);
+    if (!curItem || curItem.sold_out) return;
+    if (variantsOf(curItem).length && !curColor) {
+      var cerr = document.getElementById('modal-error');
+      cerr.textContent = 'Pick a color first';
+      cerr.classList.remove('hidden');
+      document.getElementById('modal-colors').classList.add('need');
+      return;
+    }
+    if (sizeOptions(curItem).length && !curSize) {
+      var err = document.getElementById('modal-error');
+      err.textContent = 'Pick a size first';
+      err.classList.remove('hidden');
+      document.getElementById('modal-sizes').classList.add('need');
+      return;
+    }
+    addToCart(curItem, curSize, curQty, curColor);
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = 'Added';
+    setTimeout(function () {
+      btn.disabled = false;
+      btn.textContent = 'Add to Cart';
+    }, 1200);
   });
 
-  // ---------- booking ----------
-  document.getElementById('book-submit').addEventListener('click', function () {
-    var bName = document.getElementById('book-name').value.trim();
-    var bIg = document.getElementById('book-ig').value.trim();
-    var bDate = document.getElementById('book-date').value;
-    var bTime = document.getElementById('book-time').value;
-    var body = 'US Pack Service — Appointment Request 📍\nName: ' +
-      bName + '\nIG: ' + bIg + '\nDate: ' + bDate + '\nTime: ' + bTime;
-    logOrderTap('appointment', 'Appointment — ' +
-      (bName ? 'Name: ' + bName + ' · ' : '') + (bIg ? 'IG: ' + bIg + ' · ' : '') +
-      'Date: ' + bDate + ' · Time: ' + bTime);
-    window.location.href = smsHref(body);
-  });
-
-  // ---------- reviews ----------
-  function reviewCard(r) {
-    return '<div class="review-card"><div class="review-stars">' + stars(r.stars) + '</div>' +
-      '<p>"' + esc(r.text) + '"</p><span class="note">— ' + esc(r.name) + '</span></div>';
+  // ---------- lightbox zoom (pinch / double-tap / drag) ----------
+  var lb = document.getElementById('lightbox');
+  var lbImg = document.getElementById('lb-img');
+  var lbScale = 1, lbX = 0, lbY = 0;
+  function lbApply() {
+    lbImg.style.transform = 'translate(' + lbX + 'px,' + lbY + 'px) scale(' + lbScale + ')';
   }
-  document.getElementById('rev-submit').addEventListener('click', function () {
-    var st = document.getElementById('rev-status');
-    if (!db) { st.textContent = 'Store is not connected yet.'; return; }
-    var name = document.getElementById('rev-name').value.trim();
-    var text = document.getElementById('rev-text').value.trim();
-    if (!name || !text) { st.textContent = 'Add your name and your story first.'; return; }
-    db.from('reviews').insert({
-      name: name, text: text,
-      stars: parseInt(document.getElementById('rev-stars').value, 10)
-    }).then(function (r) {
-      if (r.error) st.textContent = 'Could not submit: ' + r.error.message;
-      else {
-        st.textContent = 'Story received ✅ It will appear once it is reviewed.';
-        document.getElementById('rev-name').value = '';
-        document.getElementById('rev-text').value = '';
+  function lbReset() { lbScale = 1; lbX = 0; lbY = 0; lbApply(); }
+  function openLightbox(src) {
+    lbImg.src = src;
+    lbReset();
+    lb.classList.remove('hidden');
+  }
+  function closeLightbox() {
+    if (lb.classList.contains('hidden')) return;
+    lb.classList.add('hidden');
+    lbReset();
+  }
+  document.getElementById('lb-x').addEventListener('click', closeLightbox);
+  lb.addEventListener('click', function (e) { if (e.target === lb || e.target.id === 'lb-stage') closeLightbox(); });
+
+  var pinchD = 0, dragId = null, dragSX = 0, dragSY = 0, baseX = 0, baseY = 0, lastTap = 0;
+  function touchDist(t) {
+    var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+  lbImg.addEventListener('touchstart', function (e) {
+    if (e.touches.length === 2) { pinchD = touchDist(e.touches); dragId = null; }
+    else if (e.touches.length === 1) {
+      var now = Date.now();
+      if (now - lastTap < 300) { // double-tap toggles zoom
+        if (lbScale > 1) lbReset(); else { lbScale = 2.2; lbApply(); }
+        lastTap = 0;
+        e.preventDefault();
+        return;
       }
-    });
+      lastTap = now;
+      dragId = e.touches[0].identifier; dragSX = e.touches[0].clientX; dragSY = e.touches[0].clientY;
+      baseX = lbX; baseY = lbY;
+    }
+  }, { passive: false });
+  lbImg.addEventListener('touchmove', function (e) {
+    if (e.touches.length === 2 && pinchD > 0) {
+      var d = touchDist(e.touches);
+      lbScale = Math.max(1, Math.min(4, lbScale * (d / pinchD)));
+      pinchD = d;
+      if (lbScale === 1) { lbX = 0; lbY = 0; }
+      lbApply();
+      e.preventDefault();
+    } else if (e.touches.length === 1 && dragId !== null && lbScale > 1) {
+      lbX = baseX + (e.touches[0].clientX - dragSX);
+      lbY = baseY + (e.touches[0].clientY - dragSY);
+      lbApply();
+      e.preventDefault();
+    }
+  }, { passive: false });
+  lbImg.addEventListener('touchend', function (e) {
+    if (e.touches.length < 2) pinchD = 0;
+    if (e.touches.length === 0) dragId = null;
   });
-
-  // ---------- drop list ----------
-  document.getElementById('drop-submit').addEventListener('click', function () {
-    var st = document.getElementById('drop-status');
-    if (!db) { st.textContent = 'Store is not connected yet.'; return; }
-    var phone = document.getElementById('drop-phone').value.trim();
-    var name = document.getElementById('drop-name').value.trim();
-    if (!phone) { st.textContent = 'Add your phone number first.'; return; }
-    db.from('droplist').insert({ name: name, phone: phone }).then(function (r) {
-      if (r.error) st.textContent = 'Could not join: ' + r.error.message;
-      else {
-        st.textContent = 'You are on the list ✅ Big drops get a personal text first.';
-        document.getElementById('drop-name').value = '';
-        document.getElementById('drop-phone').value = '';
-      }
-    });
-  });
-
-  // ---------- customer accounts (optional) ----------
-  var currentUser = null;
-  function renderAuth() {
-    var out = document.getElementById('auth-out');
-    var inn = document.getElementById('auth-in');
-    if (!out || !inn) return;
-    out.classList.toggle('hidden', !!currentUser);
-    inn.classList.toggle('hidden', !currentUser);
-    if (currentUser) document.getElementById('auth-email-show').textContent = currentUser.email || '';
-  }
-  function loadProfile() {
-    if (!db || !currentUser) return;
-    db.from('profiles').select('*').eq('id', currentUser.id).single().then(function (r) {
-      if (r.data) {
-        document.getElementById('prof-name').value = r.data.name || '';
-        document.getElementById('prof-phone').value = r.data.phone || '';
-        document.getElementById('prof-ig').value = r.data.ig || '';
-      }
-    });
-  }
-  if (db) {
-    db.auth.getSession().then(function (r) {
-      currentUser = (r.data && r.data.session) ? r.data.session.user : null;
-      renderAuth(); loadProfile();
-    });
-    db.auth.onAuthStateChange(function (_e, session) {
-      currentUser = session ? session.user : null;
-      renderAuth(); loadProfile();
-    });
-    document.getElementById('auth-signin').addEventListener('click', function () {
-      var st = document.getElementById('auth-status');
-      var email = document.getElementById('auth-email').value.trim();
-      var pass = document.getElementById('auth-pass').value;
-      if (!email || !pass) { st.textContent = 'Enter your email and password.'; return; }
-      st.textContent = 'Signing in…';
-      db.auth.signInWithPassword({ email: email, password: pass }).then(function (r) {
-        if (r.error) st.textContent = 'Sign in failed: ' + r.error.message;
-        else st.textContent = '';
-      });
-    });
-    document.getElementById('auth-signup').addEventListener('click', function () {
-      var st = document.getElementById('auth-status');
-      var email = document.getElementById('auth-email').value.trim();
-      var pass = document.getElementById('auth-pass').value;
-      if (!email || !pass) { st.textContent = 'Enter an email and a password to create your account.'; return; }
-      if (pass.length < 6) { st.textContent = 'Password needs at least 6 characters.'; return; }
-      st.textContent = 'Creating your account…';
-      db.auth.signUp({ email: email, password: pass }).then(function (r) {
-        if (r.error) st.textContent = 'Could not create it: ' + r.error.message;
-        else if (r.data && r.data.session) st.textContent = '';
-        else st.textContent = 'Account created ✅ Check your email to confirm it, then sign in.';
-      });
-    });
-    document.getElementById('auth-signout').addEventListener('click', function () {
-      db.auth.signOut();
-    });
-    document.getElementById('prof-save').addEventListener('click', function () {
-      var st = document.getElementById('prof-status');
-      if (!currentUser) return;
-      db.from('profiles').upsert({
-        id: currentUser.id,
-        name: document.getElementById('prof-name').value.trim(),
-        phone: document.getElementById('prof-phone').value.trim(),
-        ig: document.getElementById('prof-ig').value.trim()
-      }).then(function (r) {
-        if (r.error) st.textContent = 'Save failed: ' + r.error.message;
-        else st.textContent = 'Details saved ✅ We will have them ready when you order.';
-      });
-    });
-  }
-
-  // ---------- search ----------
-  function doSearch() {
-    var q = document.getElementById('search').value.trim().toLowerCase();
-    if (!q) return;
-    var hits = ITEMS.filter(function (i) {
-      return (i.name + ' ' + (i.details || '')).toLowerCase().indexOf(q) !== -1;
-    });
-    document.getElementById('search-title').textContent = 'Results for "' + q + '"';
-    document.getElementById('search-items').innerHTML = hits.map(card).join('');
-    document.getElementById('search-empty').classList.toggle('hidden', hits.length > 0);
-    show('search');
-  }
-  document.getElementById('search-btn').addEventListener('click', doSearch);
-  document.getElementById('search').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(); });
-
-  document.getElementById('newdrops-btn').addEventListener('click', function () {
-    var cutoff = Date.now() - 72 * 3600 * 1000;
-    var fresh = ITEMS.filter(function (i) {
-      return !i.sold_out && (i.is_new || new Date(i.created_at).getTime() > cutoff);
-    });
-    document.getElementById('cat-title').textContent = '🔥 Fresh Drops';
-    document.getElementById('cat-items').innerHTML = fresh.map(card).join('');
-    document.getElementById('cat-empty').classList.toggle('hidden', fresh.length > 0);
-    show('category');
-    window.scrollTo(0, 0);
-  });
-  document.getElementById('fav-btn').addEventListener('click', function () {
-    var f = document.getElementById('favorites-wrap');
-    f.classList.remove('hidden');
-    f.scrollIntoView({ behavior: 'smooth' });
+  lbImg.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    lbScale = Math.max(1, Math.min(4, lbScale + (e.deltaY < 0 ? 0.25 : -0.25)));
+    if (lbScale === 1) { lbX = 0; lbY = 0; }
+    lbApply();
+  }, { passive: false });
+  lbImg.addEventListener('dblclick', function () {
+    if (lbScale > 1) lbReset(); else { lbScale = 2.2; lbApply(); }
   });
 
   // ---------- install sheet ("Get the app") ----------
-  // CRITICAL: this sheet may only appear once BOTH gates have passed
-  // and the shop itself is on screen. flow() calls scheduleInstall()
-  // only from its unlocked branch, and tryShowInstall() re-checks
-  // that #site is visible before showing - a visitor sitting on the
-  // door-code or age screen never sees it. Once per phone: a
-  // dismissal is stamped and the sheet stays away for 30 days; once
-  // installed (standalone display mode, navigator.standalone, or the
-  // appinstalled event) it never shows again.
-  var INSTALL_STAMP = 'usps-members-install-dismissed';
-  var INSTALL_DONE = 'usps-members-installed';
+  // Shows once per phone: a dismissal is stamped and the sheet stays
+  // away for 30 days. Once the app is installed (standalone display
+  // mode, navigator.standalone, or the appinstalled event) it never
+  // shows again. Timing: on the second visit it comes up right away;
+  // on a first visit it waits about 12 seconds - and only ever on
+  // the home view, never over the cart, a piece, or the zoom.
+  var INSTALL_STAMP = 'usps-apparel-install-dismissed';
+  var INSTALL_DONE = 'usps-apparel-installed';
+  var VISITS_KEY = 'usps-apparel-visits';
   var deferredPrompt = null;
   var installShown = false;
-  var installTimer = null;
-  var installRetries = 0;
+  var installAttempts = 0;
   function isInstalled() {
     try {
       if (localStorage.getItem(INSTALL_DONE) === '1') return true;
@@ -670,12 +1067,12 @@
   }
   // ---------- in-app browser detection + install guide bar ----------
   // Most traffic arrives from Instagram via Linktree, i.e. inside an
-  // in-app WebView - and a WebView can never install a web app, so the
-  // install sheet is useless there (its "Add to Home Screen" steps
-  // point at a Share menu the WebView does not have). In-app visitors
-  // get a slim guide bar instead, telling them to open the page in a
-  // real browser. detectInApp() names the host app from the user
-  // agent ('' = a real browser).
+  // in-app WebView - and a WebView can never install a web app, so
+  // the install sheet is useless there (its "Add to Home Screen"
+  // steps point at a Share menu the WebView does not have). In-app
+  // visitors get a slim guide bar instead, telling them to open the
+  // page in a real browser. detectInApp() names the host app from
+  // the user agent ('' = a real browser).
   function detectInApp(ua) {
     ua = String(ua || '');
     if (/Instagram/i.test(ua)) return 'instagram';
@@ -693,32 +1090,23 @@
     return 'Want the app? Tap \u22EF (or Share) \u2192 Open in Safari / Chrome \u2014 the install button lives there.';
   }
   var IN_APP = detectInApp(navigator.userAgent);
-  // The guide bar obeys the SAME gate rule as the sheet: it is only
-  // ever scheduled from scheduleInstall(), which flow() calls only
-  // from its unlocked branch, and tryShowGuide() re-checks that #site
-  // is visible - a visitor on the door-code or age screen never sees
-  // it. Dismissal is remembered for the session only.
-  var GUIDE_STAMP = 'usps-members-guide-dismissed';
+  // Dismissal is remembered for the session only - next visit in the
+  // WebView, the bar offers the way out again.
+  var GUIDE_STAMP = 'usps-apparel-guide-dismissed';
   var guideShown = false;
-  var guideTimer = null;
-  var guideRetries = 0;
+  var guideAttempts = 0;
   function guideDismissed() {
     try { return sessionStorage.getItem(GUIDE_STAMP) === '1'; } catch (e) { return false; }
   }
-  function scheduleGuide() {
-    if (guideTimer || guideShown) return;
-    if (isInstalled() || guideDismissed()) return;
-    guideTimer = setTimeout(tryShowGuide, 3000);
-  }
-  function tryShowGuide() {
-    guideTimer = null;
+  function maybeShowGuide() {
     if (guideShown || isInstalled() || guideDismissed()) return;
-    if (site.classList.contains('hidden')) return; // still gated - never show
-    if (!document.getElementById('modal').classList.contains('hidden')) {
-      if (guideRetries < 2) {
-        guideRetries++;
-        guideTimer = setTimeout(tryShowGuide, 6000);
-      }
+    var blocked = currentRoute() !== 'home' ||
+      !document.getElementById('modal').classList.contains('hidden') ||
+      !document.getElementById('lightbox').classList.contains('hidden') ||
+      drawer.classList.contains('open') || cartDrawer.classList.contains('open');
+    if (blocked) {
+      guideAttempts++;
+      if (guideAttempts <= 3) setTimeout(maybeShowGuide, 5000);
       return;
     }
     guideShown = true;
@@ -740,20 +1128,16 @@
   // ---------- back-to-top bubble ----------
   // House-style bubble, bottom right: fades/slides in once the visitor
   // has scrolled ~600px, hides again near the top, and smooth-scrolls
-  // back up on tap. It obeys the SAME gate rule as the install guide:
-  // updateTopBubble() refuses to show it while #site is hidden, so it
-  // can never appear over the door-code or 21+ screens. Its resting
-  // spot clears the bottom tab bar, and while the install guide bar is
-  // visible it stacks above the bar (.above-guide) instead of
-  // colliding with it.
+  // back up on tap. While the install guide bar is visible the bubble
+  // stacks above it (.above-guide) so the two never collide; the cart
+  // and menu drawers ride at a higher z-index and cover it when open.
   var TOP_BUBBLE_AT = 600;
   function topBubbleVisible(scrollY) { return scrollY > TOP_BUBBLE_AT; }
   function updateTopBubble() {
     var bubble = document.getElementById('top-bubble');
     if (!bubble) return;
     var y = window.scrollY || window.pageYOffset || 0;
-    var unlocked = !site.classList.contains('hidden');
-    bubble.classList.toggle('show', unlocked && topBubbleVisible(y));
+    bubble.classList.toggle('show', topBubbleVisible(y));
     var guide = document.getElementById('install-guide');
     var guideUp = !!guide && !guide.classList.contains('hidden');
     bubble.classList.toggle('above-guide', guideUp);
@@ -772,28 +1156,6 @@
     stampInstalled();
     closeInstall();
   });
-  function scheduleInstall() {
-    // In-app WebView: the sheet can never work there - guide instead.
-    if (IN_APP) { scheduleGuide(); return; }
-    if (installTimer || installShown) return;
-    if (isInstalled() || installDismissedRecently()) return;
-    installTimer = setTimeout(tryShowInstall, 5000);
-  }
-  function tryShowInstall() {
-    installTimer = null;
-    if (IN_APP) return; // WebView - guide bar only, never the sheet
-    if (installShown || isInstalled() || installDismissedRecently()) return;
-    if (site.classList.contains('hidden')) return; // still gated - never show
-    if (!document.getElementById('modal').classList.contains('hidden')) {
-      if (installRetries < 2) {
-        installRetries++;
-        installTimer = setTimeout(tryShowInstall, 6000);
-      }
-      return;
-    }
-    installShown = true;
-    showInstall();
-  }
   function showInstall() {
     var sheet = document.getElementById('install-sheet');
     document.getElementById('install-backdrop').classList.remove('hidden');
@@ -808,6 +1170,33 @@
     sheet.classList.remove('open');
     document.getElementById('install-backdrop').classList.add('hidden');
     setTimeout(function () { sheet.classList.add('hidden'); }, 320);
+  }
+  function maybeShowInstall() {
+    if (IN_APP) return; // WebView - guide bar only, never the sheet
+    if (installShown || isInstalled() || installDismissedRecently()) return;
+    var blocked = currentRoute() !== 'home' ||
+      !document.getElementById('modal').classList.contains('hidden') ||
+      !document.getElementById('lightbox').classList.contains('hidden') ||
+      drawer.classList.contains('open') || cartDrawer.classList.contains('open');
+    if (blocked) {
+      installAttempts++;
+      if (installAttempts <= 3) setTimeout(maybeShowInstall, 8000);
+      return;
+    }
+    installShown = true;
+    showInstall();
+  }
+  var visitCount = 0;
+  try {
+    visitCount = parseInt(localStorage.getItem(VISITS_KEY) || '0', 10) + 1;
+    localStorage.setItem(VISITS_KEY, String(visitCount));
+  } catch (e) {}
+  if (IN_APP) {
+    // In-app WebView: no sheet, ever - the guide bar instead.
+    if (!isInstalled() && !guideDismissed()) setTimeout(maybeShowGuide, 1200);
+  } else if (!isInstalled() && !installDismissedRecently()) {
+    if (visitCount >= 2) setTimeout(maybeShowInstall, 1500);
+    else setTimeout(maybeShowInstall, 12000);
   }
   document.getElementById('install-go').addEventListener('click', function () {
     if (deferredPrompt) {
@@ -845,107 +1234,444 @@
     }
   });
 
-  // ---------- load data ----------
-  if (!db) {
-    document.getElementById('cat-tiles').innerHTML =
-      '<p class="empty">Store is not connected yet — the owner needs to finish setup (see README).</p>';
-    gate.classList.remove('hidden');
-    wireSmsLinks(); saveCart(); return;
+  // ---------- drop calendar ----------
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DROPS = {}; // 'YYYY-MM-DD' -> label, from settings drops_text
+  var calView = new Date(); calView.setDate(1);
+  var calSel = '';
+  function parseDrops(text) {
+    DROPS = {};
+    String(text || '').split('\n').forEach(function (line) {
+      var i = line.indexOf('|');
+      if (i === -1) return;
+      var d = line.slice(0, i).trim();
+      var label = line.slice(i + 1).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && label) DROPS[d] = label;
+    });
   }
-  Promise.all([
-    db.from('categories').select('*').order('sort'),
-    db.from('items').select('*').order('sort').order('created_at'),
-    db.from('settings').select('*').eq('id', 1).single(),
-    db.from('faqs').select('*').order('sort'),
-    db.from('reviews').select('*').order('created_at', { ascending: false })
-  ]).then(function (res) {
-    CATS = res[0].data || [];
-    // Hidden items are filtered where the rows land (see the note
-    // at the top); in preview the admin draft is merged over the
-    // live rows first, and the filter applies to the merged list,
-    // so a piece staged hidden disappears and one staged back to
-    // visible reappears.
-    ITEMS = visibleItems(PREVIEW ? mergeDraftItems(res[1].data || []) : (res[1].data || []));
-    SETTINGS = res[2].data || {};
-    var faqs = res[3].data || [];
-    var reviews = res[4].data || [];
-
-    wireSmsLinks();
-    checkDoor();
-
-    if (SETTINGS.drops_banner) {
-      document.getElementById('newdrops-line').textContent = SETTINGS.drops_banner;
-      document.getElementById('newdrops-banner').classList.remove('hidden');
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function renderCalendar() {
+    var y = calView.getFullYear(), m = calView.getMonth();
+    document.getElementById('cal-month').textContent = MONTHS[m] + ' ' + y;
+    var offset = (new Date(y, m, 1).getDay() + 6) % 7; // weeks start on Monday
+    var days = new Date(y, m + 1, 0).getDate();
+    var cells = '';
+    for (var b = 0; b < offset; b++) cells += '<div class="cal-cell blank"></div>';
+    for (var d = 1; d <= days; d++) {
+      var key = y + '-' + pad2(m + 1) + '-' + pad2(d);
+      if (DROPS.hasOwnProperty(key)) {
+        cells += '<button class="cal-cell has-drop' + (key === calSel ? ' sel' : '') +
+          '" data-day="' + key + '">' + d + '<span class="cal-dot"></span></button>';
+      } else {
+        cells += '<div class="cal-cell">' + d + '</div>';
+      }
     }
-    if (SETTINGS.about_text) document.getElementById('about-text').textContent = SETTINGS.about_text;
-    if (SETTINGS.appointment_note) {
-      var an = document.getElementById('appt-note');
-      an.textContent = '⚠️ ' + SETTINGS.appointment_note; an.classList.remove('hidden');
+    var calEl = document.getElementById('cal-grid');
+    if (calEl.innerHTML !== cells) calEl.innerHTML = cells;
+  }
+  document.getElementById('cal-grid').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-day]'); if (!b) return;
+    var key = b.getAttribute('data-day');
+    calSel = key;
+    renderCalendar();
+    var p = key.split('-');
+    var label = MONTHS_SHORT[parseInt(p[1], 10) - 1] + ' ' + parseInt(p[2], 10) + ' \u2014 ' + DROPS[key];
+    document.getElementById('cal-label').textContent = label;
+  });
+  document.getElementById('cal-prev').addEventListener('click', function () {
+    calView.setMonth(calView.getMonth() - 1); renderCalendar();
+  });
+  document.getElementById('cal-next').addEventListener('click', function () {
+    calView.setMonth(calView.getMonth() + 1); renderCalendar();
+  });
+
+  // ---------- contact form ----------
+  function looksLikeEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s); }
+  document.getElementById('ct-submit').addEventListener('click', function () {
+    var st = document.getElementById('ct-status');
+    var name = document.getElementById('ct-name').value.trim();
+    var contact = document.getElementById('ct-contact').value.trim();
+    var message = document.getElementById('ct-message').value.trim();
+    if (!name || !looksLikeEmail(contact) || !message) {
+      st.textContent = 'Fill in your name, a valid email, and a comment first.';
+      return;
     }
-    var statPairs = [
-      [SETTINGS.stat1_value, SETTINGS.stat1_label],
-      [SETTINGS.stat2_value, SETTINGS.stat2_label],
-      [SETTINGS.stat3_value, SETTINGS.stat3_label]
-    ].filter(function (p) { return p[0]; });
-    if (statPairs.length) {
-      document.getElementById('stats-row').innerHTML = statPairs.map(function (p) {
-        return '<div class="stat"><strong>' + esc(p[0]) + '</strong><span>' + esc(p[1] || '') + '</span></div>';
+    if (!db) { st.textContent = 'Store is not connected yet.'; return; }
+    var btn = this;
+    btn.disabled = true;
+    st.textContent = 'Sending...';
+    db.from('apparel_messages').insert({ name: name, contact: contact, message: message }).then(function (r) {
+      btn.disabled = false;
+      if (r.error) { st.textContent = 'Could not send: ' + r.error.message; return; }
+      document.getElementById('contact-area').innerHTML =
+        '<p class="ct-success">Message received. We reply by email - watch your inbox.</p>';
+    });
+  });
+
+  // ---------- stay updated (email list) ----------
+  document.getElementById('su-submit').addEventListener('click', function () {
+    var st = document.getElementById('su-status');
+    var email = document.getElementById('su-email').value.trim();
+    if (!looksLikeEmail(email)) {
+      st.textContent = 'Enter a valid email to join the list.';
+      return;
+    }
+    if (!db) { st.textContent = 'Store is not connected yet.'; return; }
+    var btn = this;
+    btn.disabled = true;
+    db.from('apparel_emails').insert({ email: email }).then(function (r) {
+      btn.disabled = false;
+      if (r.error && r.error.code !== '23505') { // 23505 = already on the list
+        st.textContent = 'Could not join: ' + r.error.message;
+        return;
+      }
+      document.getElementById('su-area').innerHTML =
+        '<p class="su-success">You are on the list.</p>';
+    });
+  });
+
+  // ---------- hash router ----------
+  // #/ = home, #/shop, #/closet, #/about, #/faq, #/contact are views.
+  // #/closet is the closet's own page - it is NOT one of the shop
+  // categories and never mixes with the shop grid.
+  // Plain home anchors (#new, #collections, #calendar,
+  // #stay-updated, #top) show home and scroll to the section.
+  var ROUTES = { shop: 'view-shop', closet: 'view-closet', about: 'view-about', faq: 'view-faq', contact: 'view-contact' };
+  function currentRoute() {
+    var h = location.hash.replace(/^#\/?/, '');
+    return ROUTES[h] ? h : 'home';
+  }
+  function applyRoute() {
+    var route = currentRoute();
+    var targetId = route === 'home' ? 'view-home' : ROUTES[route];
+    document.querySelectorAll('.pageview').forEach(function (v) {
+      v.classList.toggle('hidden', v.id !== targetId);
+    });
+    if (route === 'shop' && pendingFilter !== null) {
+      applyFilter(pendingFilter);
+      pendingFilter = null;
+    }
+    if (route === 'home') {
+      var anchor = location.hash.replace(/^#\/?/, '');
+      var el = anchor && document.getElementById(anchor);
+      if (el && document.getElementById('view-home').contains(el)) {
+        el.scrollIntoView();
+        return;
+      }
+      if (anchor === 'top' || anchor === '') window.scrollTo(0, 0);
+      return;
+    }
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', applyRoute);
+
+  // ---------- sossa's closet (real listings, own page) ----------
+  // Closet pieces are ordinary apparel_items in the "Sossa's Closet"
+  // category - real listings with a price and an Add to Cart, not
+  // caption cards. The home section is a slider rail of the same
+  // product cards the rest of the store uses (tap opens the piece,
+  // like any other listing); the whole rotation lives on its own
+  // page at #/closet. With no closet pieces stocked yet, the rail
+  // space carries the centered "Coming Soon" block instead. The
+  // closet used to render from the lookbook_text settings value
+  // (photo | caption lines); that mechanism is retired - the field
+  // stays in the settings row but nothing reads it for the closet.
+  function closetItems() {
+    return ITEMS.filter(isCloset).sort(bySort);
+  }
+  function closetSoonBlock() {
+    return '<div class="closet-soon-block">' +
+      '<div class="closet-soon-title">Coming Soon</div>' +
+      '<div class="closet-soon-line">The rotation opens soon.</div></div>';
+  }
+  // The closet page splits into its own little sections - Tops,
+  // Bottoms, Shoes, Accessories - from each piece's closet_cat
+  // (set in the admin; the closet-cat paste adds the column).
+  // Matching is forgiving about case and stray spaces, the same
+  // way closet-name matching is. A piece with no section (or a
+  // value that names none of these) shows under All only. The
+  // filter lives ONLY on the closet page: the home rail is never
+  // filtered, and closet pieces stay out of the shop grid, the
+  // shop chips and search exactly as before.
+  var CLOSET_SECTIONS = ['Tops', 'Bottoms', 'Shoes', 'Accessories'];
+  var closetFilter = 'All';
+  function closetSectionOf(item) {
+    var raw = normCatName(item && item.closet_cat).toLowerCase();
+    if (!raw) return '';
+    for (var i = 0; i < CLOSET_SECTIONS.length; i++) {
+      if (CLOSET_SECTIONS[i].toLowerCase() === raw) return CLOSET_SECTIONS[i];
+    }
+    return '';
+  }
+  function renderCloset() {
+    var list = closetItems();
+    var el = document.getElementById('closet-row');
+    var html = list.length ? list.slice(0, RAIL_CAP).map(card).join('') : closetSoonBlock();
+    if (el.innerHTML !== html) el.innerHTML = html;
+    document.getElementById('closet').classList.remove('hidden');
+    // Section chips: All plus one chip per section that actually
+    // has a piece in it. If the picked section empties out (a
+    // piece moved or was hidden), the filter falls back to All.
+    var present = CLOSET_SECTIONS.filter(function (s) {
+      return list.some(function (i) { return closetSectionOf(i) === s; });
+    });
+    if (closetFilter !== 'All' && present.indexOf(closetFilter) === -1) closetFilter = 'All';
+    var chipsEl = document.getElementById('closet-chips');
+    if (chipsEl) {
+      chipsEl.classList.toggle('hidden', present.length === 0);
+      var chtml = ['All'].concat(present).map(function (s) {
+        return '<button class="chip' + (closetFilter === s ? ' on' : '') +
+          '" data-cchip="' + esc(s) + '">' + esc(s) + '</button>';
       }).join('');
-      document.getElementById('stats-wrap').classList.remove('hidden');
+      if (chipsEl.innerHTML !== chtml) chipsEl.innerHTML = chtml;
     }
-
-    // category tiles with counts
-    document.getElementById('cat-tiles').innerHTML = CATS.map(function (c) {
-      var n = ITEMS.filter(function (i) { return i.category_id === c.id; }).length;
-      return '<button class="cat-tile" data-cat="' + c.id + '"><span class="cat-emoji">' +
-        esc(c.emoji || '📦') + '</span><strong>' + esc(c.name).toUpperCase() + '</strong>' +
-        '<span class="note">' + n + (n === 1 ? ' item' : ' items') + ' →</span></button>';
-    }).join('') || '<p class="empty">Menu is being stocked — check back soon. 🏄‍♂️</p>';
-    document.getElementById('cat-tiles').addEventListener('click', function (e) {
-      var t = e.target.closest('[data-cat]'); if (!t) return;
-      var cat = CATS.filter(function (c) { return c.id === t.getAttribute('data-cat'); })[0];
-      var mine = ITEMS.filter(function (i) { return i.category_id === cat.id; });
-      document.getElementById('cat-title').textContent = (cat.emoji || '') + ' ' + cat.name;
-      document.getElementById('cat-items').innerHTML = mine.map(card).join('');
-      document.getElementById('cat-empty').classList.toggle('hidden', mine.length > 0);
-      show('category');
+    var grid = document.getElementById('closet-grid');
+    if (grid) {
+      var shown = closetFilter === 'All' ? list
+        : list.filter(function (i) { return closetSectionOf(i) === closetFilter; });
+      var ghtml = shown.map(card).join('');
+      if (grid.innerHTML !== ghtml) grid.innerHTML = ghtml;
+    }
+    var va = document.getElementById('closet-viewall-row');
+    if (va) va.classList.toggle('hidden', list.length === 0);
+  }
+  var closetChipsEl = document.getElementById('closet-chips');
+  if (closetChipsEl) {
+    closetChipsEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cchip]'); if (!b) return;
+      closetFilter = b.getAttribute('data-cchip');
+      renderCloset();
     });
+  }
 
-    // fresh drops: flagged new OR added in the last 72 hours
-    var cutoff = Date.now() - 72 * 3600 * 1000;
-    var fresh = ITEMS.filter(function (i) {
-      return !i.sold_out && (i.is_new || new Date(i.created_at).getTime() > cutoff);
+  // ---------- hero photo (owner-managed in the admin) ----------
+  // hero_text is one line: photo link | Caption. When it names a
+  // photo, that photo and caption are the hero; when it is empty
+  // (or the column does not exist yet) the built-in hoodie photo
+  // is the hero instead. The figure in the HTML starts EMPTY -
+  // just the purple placeholder band - and the winning photo is
+  // preloaded, then faded in, so a refresh can never flash the
+  // wrong photo before the settings arrive.
+  var HERO_FALLBACK_SRC = 'img-hoodie.webp';
+  var HERO_FALLBACK_ALT = 'USPS back-print hoodie, front and back';
+  var HERO_FALLBACK_CAP = 'The back-print hoodie - USPS by Sossa';
+  var heroShown = false;
+  var heroSrc = null;
+  function showHero(src, capText, altText) {
+    // Same photo as already shown: nothing to do. A DIFFERENT photo
+    // (the owner changed it since the snapshot was taken) is allowed
+    // through and swaps in once preloaded - the old one stays up
+    // until then, so there is still never a wrong-photo flash.
+    if (heroShown && heroSrc === src) return;
+    var fig = document.getElementById('hero-fig-el');
+    var img = document.getElementById('hero-img-el');
+    if (!img) { heroShown = true; return; }
+    var pre = new Image();
+    pre.onload = function () {
+      heroShown = true;
+      heroSrc = src;
+      img.src = src;
+      img.alt = altText || capText || '';
+      var cap = document.getElementById('hero-cap-el');
+      if (cap) {
+        cap.textContent = capText || '';
+        cap.classList.toggle('hidden', !capText);
+      }
+      if (fig) fig.classList.remove('is-loading');
+      img.classList.add('is-in');
+    };
+    pre.onerror = function () {
+      if (src !== HERO_FALLBACK_SRC) {
+        showHero(HERO_FALLBACK_SRC, HERO_FALLBACK_CAP, HERO_FALLBACK_ALT);
+      } else if (fig) {
+        heroShown = true;
+        heroSrc = src;
+        fig.classList.remove('is-loading');
+      }
+    };
+    pre.src = src;
+  }
+  function renderHero(text) {
+    var line = String(text || '').split('\n')[0];
+    var i = line.indexOf('|');
+    var u = (i === -1 ? line : line.slice(0, i)).trim();
+    var c = i === -1 ? '' : line.slice(i + 1).trim();
+    if (!u) { showHero(HERO_FALLBACK_SRC, HERO_FALLBACK_CAP, HERO_FALLBACK_ALT); return; }
+    showHero(u, c, c);
+  }
+
+  // ---------- admin draft preview ----------
+  // The owner edits pieces in the admin into a draft (localStorage,
+  // this same phone) and opens the shop with ?preview=1 to see it
+  // before publishing. When the flag is set AND a non-empty draft
+  // exists, items render from the draft merged over the live rows,
+  // a PREVIEW bar rides at the bottom of the screen, and nothing
+  // merged is ever written into the shop's own snapshot cache -
+  // the real shop on this phone stays the real shop.
+  var DRAFT_KEY = 'usps-apparel-draft-v1';
+  var previewDraft = null;
+  try {
+    if (/[?&]preview=1/.test(location.search)) {
+      var pd = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      if (pd && ((pd.inserts && pd.inserts.length) ||
+          (pd.deletes && pd.deletes.length) ||
+          (pd.upserts && Object.keys(pd.upserts).length) || pd.order)) {
+        previewDraft = pd;
+      }
+    }
+  } catch (e) {}
+  function mergeDraftItems(rows) {
+    var del = {};
+    (previewDraft.deletes || []).forEach(function (id) { del[String(id)] = true; });
+    var ups = previewDraft.upserts || {};
+    var out = [];
+    (rows || []).forEach(function (it) {
+      if (del[String(it.id)]) return;
+      out.push(ups[String(it.id)] || it);
     });
-    if (fresh.length) {
-      var newest = fresh.slice().sort(function (x, y) {
-        return new Date(y.created_at) - new Date(x.created_at);
-      }).slice(0, 10);
-      document.getElementById('fresh').innerHTML = newest.map(card).join('');
-      document.getElementById('fresh-wrap').classList.remove('hidden');
+    (previewDraft.inserts || []).forEach(function (r) { out.push(r); });
+    if (previewDraft.order) {
+      var pos = {}, fb = {};
+      previewDraft.order.forEach(function (id, i) { pos[String(id)] = i; });
+      out.forEach(function (it, i) { fb[String(it.id)] = i; });
+      out.sort(function (a, b) {
+        var pa = String(a.id) in pos ? pos[String(a.id)] : 100000 + fb[String(a.id)];
+        var pb = String(b.id) in pos ? pos[String(b.id)] : 100000 + fb[String(b.id)];
+        return pa - pb;
+      });
+      // The rails order by the sort field, so keep it in step
+      // with the staged order (in-memory only - never persisted).
+      out.forEach(function (it, i) { it.sort = (i + 1) * 10; });
     }
-    var trending = ITEMS.filter(function (i) { return i.is_trending && !i.sold_out; });
-    if (trending.length) {
-      document.getElementById('trending').innerHTML = trending.map(card).join('');
-      document.getElementById('trending-wrap').classList.remove('hidden');
+    return out;
+  }
+
+  // ---------- load ----------
+  // Refresh-glitch fix. The page used to ship empty shells (empty
+  // rails, empty tiles, a "Coming Soon" closet, an empty grid) and
+  // rebuild every section via innerHTML as each of the three
+  // Supabase fetches landed at its own moment - so a refresh while
+  // scrolled down showed the page collapse, ghost and repaint in
+  // stages, and the browser clamped the scroll as heights vanished.
+  // Now the last good data is kept in a localStorage snapshot and
+  // rendered synchronously on load, so the page is whole before
+  // first paint and scroll restoration has full height to land on.
+  // The fresh fetch then applies ONLY the slices whose data actually
+  // changed (every render function also skips its innerHTML write
+  // when the HTML would be identical), and a changed slice pins the
+  // scroll position across its re-render so nothing jumps under a
+  // scrolled visitor.
+  var SNAP_KEY = 'usps-apparel-snapshot-v1';
+  var snap = { settings: null, cats: null, items: null };
+  var snapFP = { settings: '', cats: '', items: '' };
+  function fpOf(v) { try { return JSON.stringify(v || null); } catch (e) { return ''; } }
+  function settingsSubset(d) {
+    if (!d) return null;
+    return {
+      announcement: d.announcement || '', about_text: d.about_text || '',
+      hero_text: d.hero_text || '', lookbook_text: d.lookbook_text || '',
+      content_text: d.content_text || '', tiles_text: d.tiles_text || '',
+      drops_text: d.drops_text || '', instagram: d.instagram || ''
+    };
+  }
+  function persistSnap() {
+    try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch (e) {}
+  }
+  function applySettings(d) {
+    var s = settingsSubset(d);
+    if (!s) { renderHero(''); return; }
+    if (s.announcement) setMarquee(s.announcement);
+    if (s.about_text) document.getElementById('about-text').textContent = s.about_text;
+    renderHero(s.hero_text);
+    parseContent(s.content_text);
+    renderRails();
+    parseTiles(s.tiles_text);
+    renderTiles();
+    parseDrops(s.drops_text);
+    renderCalendar();
+    if (s.instagram) {
+      var ig = 'https://ig.me/m/' + String(s.instagram).replace(/^@/, '');
+      document.querySelectorAll('.ig-link').forEach(function (a) { a.setAttribute('href', ig); });
     }
-    var favs = ITEMS.filter(function (i) { return i.is_favorite && !i.sold_out; });
-    if (favs.length) document.getElementById('favorites').innerHTML = favs.map(card).join('');
-
-    // FAQs
-    document.getElementById('faq-list').innerHTML = faqs.map(function (f) {
-      return '<details class="faq"><summary>' + esc(f.question) + '</summary><p>' + esc(f.answer) + '</p></details>';
-    }).join('');
-
-    // reviews — section always visible so the first story can be submitted
-    document.getElementById('reviews-wrap').classList.remove('hidden');
-    if (reviews.length) {
-      document.getElementById('reviews-home').innerHTML = reviews.slice(0, 3).map(reviewCard).join('');
-      document.getElementById('reviews-all').innerHTML = reviews.map(reviewCard).join('');
-    } else {
-      document.getElementById('reviews-home').innerHTML = '<p class="empty">No stories yet — be the first. 🏄‍♂️</p>';
-      document.getElementById('reviews-all').innerHTML = '<p class="empty">No stories yet — be the first below. 🏄‍♂️</p>';
+  }
+  function applyItems(rows) {
+    ITEMS = visibleItems(rows);
+    renderGrid();
+    renderRails();
+    renderTiles();
+    renderCloset();
+  }
+  // 1) Snapshot first: the last good page, rendered synchronously.
+  try {
+    var savedSnap = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null');
+    if (savedSnap) {
+      snap.settings = savedSnap.settings || null;
+      snap.cats = savedSnap.cats || null;
+      snap.items = savedSnap.items || null;
+      snapFP.settings = fpOf(snap.settings);
+      snapFP.cats = fpOf(snap.cats);
+      snapFP.items = fpOf(snap.items);
+      if (snap.items) ITEMS = visibleItems(previewDraft ? mergeDraftItems(snap.items) : snap.items);
+      if (snap.cats && snap.cats.length) CATS = snap.cats.filter(function (n) { return !isClosetCat(n); });
     }
-
-    saveCart();
+  } catch (e) {}
+  if (snap.settings) applySettings(snap.settings);
+  renderDrawerCats();
+  renderTiles();
+  renderChips();
+  renderGrid();
+  renderRails();
+  renderCloset();
+  renderCart();
+  renderCalendar();
+  applyRoute();
+  if (previewDraft) {
+    var pb = document.createElement('div');
+    pb.className = 'preview-bar';
+    pb.innerHTML = 'Preview — not live <a href="index.html">See the real shop</a>';
+    document.body.appendChild(pb);
+  }
+  if (!db) { if (!snap.settings) renderHero(''); return; } // config not pasted yet - page still renders, built-in hero shows
+  // 2) Fresh fetch: apply only the slices that actually changed.
+  function applyFresh(kind, data, apply) {
+    var fp = fpOf(data);
+    if (snap[kind] !== null && fp === snapFP[kind]) return; // unchanged - leave the DOM (and the scroll) alone
+    var y = window.scrollY || window.pageYOffset || 0;
+    snap[kind] = data;
+    snapFP[kind] = fp;
+    persistSnap();
+    apply(data);
+    if ((window.scrollY || window.pageYOffset || 0) !== y) window.scrollTo(0, y);
+  }
+  db.from('apparel_settings').select('*').eq('id', 1).single().then(function (r) {
+    if (r.data) applyFresh('settings', settingsSubset(r.data), applySettings);
+    else if (!snap.settings) renderHero('');
+  }, function () { if (!snap.settings) renderHero(''); });
+  db.from('apparel_categories').select('*').order('sort').then(function (r) {
+    if (r.data && r.data.length) {
+      applyFresh('cats', r.data.map(function (c) { return c.name; }), function (names) {
+        // The closet category exists in the table for the admin, but
+        // it is not a shop collection: no tile, no chip, no drawer link.
+        CATS = names.filter(function (n) { return !isClosetCat(n); });
+        renderDrawerCats(); renderTiles(); renderChips();
+      });
+    }
+  });
+  db.from('apparel_items').select('*').order('sort').order('created_at').then(function (r) {
+    if (r.data) {
+      if (previewDraft) {
+        // Preview: render the draft over the fresh live rows, but
+        // keep the snapshot cache holding the LIVE rows only.
+        snap.items = r.data;
+        snapFP.items = fpOf(r.data);
+        persistSnap();
+        applyItems(mergeDraftItems(r.data));
+      } else {
+        applyFresh('items', r.data, applyItems);
+      }
+    }
   });
 })();

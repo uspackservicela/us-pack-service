@@ -3,6 +3,109 @@
   var gate = document.getElementById('age-gate');
   var site = document.getElementById('site');
 
+  // Pull-to-refresh for the installed (standalone) app: iOS gives no
+  // swipe-down reload there, and the page's overscroll handling
+  // suppresses the browser's own — so the gesture lives here. At the
+  // very top of the page, a firm, mostly-vertical pull drags the
+  // pill in; letting go past the threshold reloads with a
+  // cache-busting query, re-fetching even the HTML. The gesture's
+  // direction is decided from its first real movement: a sideways
+  // swipe is never a pull. The gesture stands down completely while
+  // either gate screen is up or the item modal is open, and pulls
+  // that start inside a fixed overlay or a scrollable sub-area are
+  // ignored, so normal use is never hijacked.
+  (function () {
+    var THRESHOLD = 72;
+    var startX = 0, startY = 0, pull = 0;
+    var tracking = false, decided = false, vertical = false, refreshing = false;
+    var pill = null;
+    function ensurePill() {
+      if (pill) return pill;
+      pill = document.createElement('div');
+      pill.className = 'ptr-pill';
+      pill.textContent = 'Pull to refresh';
+      document.body.appendChild(pill);
+      return pill;
+    }
+    function inOverlay(el) {
+      while (el && el !== document.body) {
+        var s = window.getComputedStyle(el);
+        if (s.position === 'fixed') return true;
+        if ((s.overflowY === 'auto' || s.overflowY === 'scroll') &&
+            el.scrollHeight > el.clientHeight) return true;
+        el = el.parentElement;
+      }
+      return false;
+    }
+    function gateOrModalUp() {
+      var dg = document.getElementById('door-gate');
+      var ag = document.getElementById('age-gate');
+      var md = document.getElementById('modal');
+      return (dg && !dg.classList.contains('hidden')) ||
+        (ag && !ag.classList.contains('hidden')) ||
+        (md && !md.classList.contains('hidden'));
+    }
+    function showPill() {
+      var p = ensurePill();
+      var armed = pull >= THRESHOLD;
+      p.textContent = armed ? 'Release to refresh' : 'Pull to refresh';
+      p.classList.toggle('armed', armed);
+      p.classList.add('show');
+      p.style.transform = 'translate(-50%,' + Math.min(pull * 0.55, 58) + 'px)';
+    }
+    function hidePill() {
+      if (!pill) return;
+      pill.classList.remove('show', 'armed');
+      pill.style.transform = '';
+    }
+    function doRefresh() {
+      refreshing = true;
+      var p = ensurePill();
+      p.textContent = 'Refreshing\u2026';
+      p.classList.add('show');
+      p.classList.remove('armed');
+      p.style.transform = 'translate(-50%,0)';
+      setTimeout(function () {
+        location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+      }, 180);
+    }
+    document.addEventListener('touchstart', function (e) {
+      if (refreshing) return;
+      tracking = false; decided = false; vertical = false; pull = 0;
+      if (window.scrollY > 0 || e.touches.length !== 1) return;
+      if (inOverlay(e.target)) return;
+      if (gateOrModalUp()) return;
+      startX = e.touches[0].clientX; startY = e.touches[0].clientY;
+      tracking = true;
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      if (!tracking || e.touches.length !== 1) return;
+      if (window.scrollY > 0) { tracking = false; hidePill(); return; }
+      var dx = e.touches[0].clientX - startX;
+      var dy = e.touches[0].clientY - startY;
+      if (!decided) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        decided = true;
+        vertical = dy > 0 && Math.abs(dy) > Math.abs(dx);
+        if (!vertical) { tracking = false; return; }
+      }
+      pull = dy;
+      if (pull <= 0) { hidePill(); return; }
+      if (e.cancelable) e.preventDefault();
+      showPill();
+    }, { passive: false });
+    document.addEventListener('touchend', function () {
+      if (!tracking) return;
+      tracking = false;
+      if (pull >= THRESHOLD) doRefresh();
+      else hidePill();
+      pull = 0;
+    });
+    document.addEventListener('touchcancel', function () {
+      tracking = false; pull = 0; hidePill();
+    });
+  })();
+
   // ---------- owner preview (admin draft) ----------
   // The owner edits items in the admin into a draft (localStorage,
   // this same phone) and opens the menu with ?preview=1 to see it
@@ -193,6 +296,34 @@
     if (tb) tb.classList.add('hidden');
   }
 
+  // ---------- order tap log ----------
+  // Orders finish inside the customer's own text/DM apps, so the
+  // site can never see whether one actually went out. What it CAN
+  // see is the tap: every order action drops a best-effort row
+  // into order_events, which the admin reads as "Order taps". The
+  // insert is fire-and-forget - it never blocks or delays the
+  // handoff, and any failure (the order-events paste not run yet,
+  // offline) is silent to the customer.
+  function logOrderTap(channel, summary) {
+    try {
+      if (!db) return;
+      db.from('order_events').insert({
+        channel: channel,
+        summary: String(summary || '').slice(0, 500)
+      }).then(function () {}, function () {});
+    } catch (e) {}
+  }
+  // The prewritten SMS buttons (Message / Contact / the Questions
+  // card) are plain sms: links - one delegated listener catches
+  // every tap without touching their navigation.
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('[data-sms-link]') : null;
+    if (!a) return;
+    var question = a.getAttribute('data-sms-kind') === 'question';
+    var body = question ? (SETTINGS.sms_script_question || DEFAULT_QUESTION_SCRIPT) : (SETTINGS.sms_script || '');
+    logOrderTap('text', (question ? 'Question text: ' : 'Message text: ') + String(body).slice(0, 160));
+  });
+
   // ---------- cart ----------
   var cart = [];
   try { cart = JSON.parse(localStorage.getItem('usps-cart') || '[]'); } catch (e) { cart = []; }
@@ -244,6 +375,11 @@
     var total = document.getElementById('cart-total').textContent;
     var body = 'US Pack Service — Quick Order 🏄‍♂️\n' + lines.join('\n') +
       '\nTotal: ' + total + '\nName: ' + name + '\nIG: ' + ig;
+    logOrderTap('text', 'Quick Order — ' + cart.map(function (line) {
+      var it = ITEMS.filter(function (i) { return i.id === line.id; })[0];
+      return it ? it.name + ' x' + line.qty : '';
+    }).filter(Boolean).join(', ') + ' · Total: ' + total +
+      (name ? ' · Name: ' + name : '') + (ig ? ' · IG: ' + ig : ''));
     window.location.href = smsHref(body);
   });
 
@@ -342,11 +478,15 @@
 
   // ---------- booking ----------
   document.getElementById('book-submit').addEventListener('click', function () {
+    var bName = document.getElementById('book-name').value.trim();
+    var bIg = document.getElementById('book-ig').value.trim();
+    var bDate = document.getElementById('book-date').value;
+    var bTime = document.getElementById('book-time').value;
     var body = 'US Pack Service — Appointment Request 📍\nName: ' +
-      document.getElementById('book-name').value.trim() + '\nIG: ' +
-      document.getElementById('book-ig').value.trim() + '\nDate: ' +
-      document.getElementById('book-date').value + '\nTime: ' +
-      document.getElementById('book-time').value;
+      bName + '\nIG: ' + bIg + '\nDate: ' + bDate + '\nTime: ' + bTime;
+    logOrderTap('appointment', 'Appointment — ' +
+      (bName ? 'Name: ' + bName + ' · ' : '') + (bIg ? 'IG: ' + bIg + ' · ' : '') +
+      'Date: ' + bDate + ' · Time: ' + bTime);
     window.location.href = smsHref(body);
   });
 

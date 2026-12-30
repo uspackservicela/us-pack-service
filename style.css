@@ -315,3 +315,12 @@ button:disabled{opacity:.55}
   font-size:1rem; font-weight:800; cursor:pointer; text-align:left}
 .adm-count{color:var(--orange); font-weight:800; font-size:.9rem; white-space:nowrap}
 .adm-group-body{padding:2px 14px 6px}
+
+/* pull-to-refresh pill (driven by app.js; the gesture lives there) */
+.ptr-pill{position:fixed;top:8px;left:50%;z-index:300;pointer-events:none;white-space:nowrap;
+  transform:translate(-50%,-72px);opacity:0;transition:opacity .15s ease;
+  background:#111;color:var(--text);border:2px solid var(--orange);border-radius:999px;
+  font-family:inherit;font-weight:900;font-size:12px;letter-spacing:.08em;
+  text-transform:uppercase;padding:9px 16px}
+.ptr-pill.show{opacity:1}
+.ptr-pill.armed{background:var(--orange);color:#1a0e00}

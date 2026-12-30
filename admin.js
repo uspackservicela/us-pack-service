@@ -4,12 +4,32 @@
 // apparel panel) still saves live, exactly as before.
 (function () {
   // Pull-to-refresh for the installed (standalone) app: iOS gives no
-  // swipe-down reload there, so a pull past ~80px at the very top of
-  // the page reloads with a cache-busting query, re-fetching even
-  // the HTML. Pulls that start inside a fixed overlay or a
-  // scrollable sub-area are ignored.
+  // swipe-down reload there, and the page's overscroll handling
+  // suppresses the browser's own — so the gesture lives here. At the
+  // very top of the page, a firm, mostly-vertical pull drags the
+  // pill in; letting go past the threshold refreshes the DATA
+  // (loadAll - the same loaders the page boots with) instead of
+  // reloading the page, so an open draft is never at risk: the
+  // draft lives in localStorage and the loaders re-apply it over
+  // the fresh rows. If the data refresh ever throws, it falls back
+  // to the old cache-busting reload. The gesture's direction is
+  // decided from its first real movement: a sideways swipe is never
+  // a pull, and pulls that start inside a fixed overlay (the
+  // editor sheet, the draft bar) or a scrollable sub-area are
+  // ignored, so normal use is never hijacked.
   (function () {
-    var startY = null, pull = 0, ok = false;
+    var THRESHOLD = 72;
+    var startX = 0, startY = 0, pull = 0;
+    var tracking = false, decided = false, vertical = false, refreshing = false;
+    var pill = null;
+    function ensurePill() {
+      if (pill) return pill;
+      pill = document.createElement('div');
+      pill.className = 'ptr-pill';
+      pill.textContent = 'Pull to refresh';
+      document.body.appendChild(pill);
+      return pill;
+    }
     function inOverlay(el) {
       while (el && el !== document.body) {
         var s = window.getComputedStyle(el);
@@ -20,23 +40,74 @@
       }
       return false;
     }
+    function showPill() {
+      var p = ensurePill();
+      var armed = pull >= THRESHOLD;
+      p.textContent = armed ? 'Release to refresh' : 'Pull to refresh';
+      p.classList.toggle('armed', armed);
+      p.classList.add('show');
+      p.style.transform = 'translate(-50%,' + Math.min(pull * 0.55, 58) + 'px)';
+    }
+    function hidePill() {
+      if (!pill) return;
+      pill.classList.remove('show', 'armed');
+      pill.style.transform = '';
+    }
+    function doRefresh() {
+      refreshing = true;
+      var p = ensurePill();
+      p.textContent = 'Refreshing\u2026';
+      p.classList.add('show');
+      p.classList.remove('armed');
+      p.style.transform = 'translate(-50%,0)';
+      setTimeout(function () {
+        try {
+          loadAll();
+          say('Refreshed — pulled the latest from the site.');
+        } catch (err) {
+          location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+          return;
+        }
+        setTimeout(function () { hidePill(); refreshing = false; }, 700);
+      }, 180);
+    }
     document.addEventListener('touchstart', function (e) {
-      startY = null; pull = 0; ok = false;
+      if (refreshing) return;
+      tracking = false; decided = false; vertical = false; pull = 0;
       if (window.scrollY > 0 || e.touches.length !== 1) return;
+      if (window.__uspsDragActive) return;
       if (inOverlay(e.target)) return;
-      startY = e.touches[0].clientY; ok = true;
+      var ap = document.getElementById('admin-panel');
+      if (!ap || ap.classList.contains('hidden')) return;
+      startX = e.touches[0].clientX; startY = e.touches[0].clientY;
+      tracking = true;
     }, { passive: true });
     document.addEventListener('touchmove', function (e) {
-      if (!ok || startY === null) return;
-      if (window.scrollY > 0) { ok = false; return; }
-      pull = e.touches[0].clientY - startY;
-    }, { passive: true });
-    document.addEventListener('touchend', function () {
-      if (window.__uspsDragActive) { startY = null; pull = 0; ok = false; return; }
-      if (ok && pull > 80) {
-        location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+      if (!tracking || e.touches.length !== 1) return;
+      if (window.scrollY > 0) { tracking = false; hidePill(); return; }
+      var dx = e.touches[0].clientX - startX;
+      var dy = e.touches[0].clientY - startY;
+      if (!decided) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        decided = true;
+        vertical = dy > 0 && Math.abs(dy) > Math.abs(dx);
+        if (!vertical) { tracking = false; return; }
       }
-      startY = null; pull = 0; ok = false;
+      pull = dy;
+      if (pull <= 0) { hidePill(); return; }
+      if (e.cancelable) e.preventDefault();
+      showPill();
+    }, { passive: false });
+    document.addEventListener('touchend', function () {
+      if (!tracking) return;
+      tracking = false;
+      if (window.__uspsDragActive) { pull = 0; hidePill(); return; }
+      if (pull >= THRESHOLD) doRefresh();
+      else hidePill();
+      pull = 0;
+    });
+    document.addEventListener('touchcancel', function () {
+      tracking = false; pull = 0; hidePill();
     });
   })();
 
@@ -299,6 +370,29 @@
   function focalSupported() {
     return (window._liveItems || []).some(function (i) { return i && ('focal' in i); });
   }
+  // ---------- column probes (conditional paste notes) ----------
+  // The editor's focal/hidden paste notes only earn their place
+  // while a column is genuinely missing. At load, probe each one
+  // with a limit-1 select of just that column: PostgREST answers
+  // with an error when the column is not there, and only then
+  // does the matching note show. A probe that fails outright
+  // (offline) proves nothing, so the note keeps its state.
+  // Publish keeps its own row-based gating either way.
+  function probeColumn(col, noteId) {
+    var note = document.getElementById(noteId);
+    if (!note || !db) return;
+    try {
+      var q = db.from('items').select(col);
+      if (q && typeof q.limit === 'function') q = q.limit(1);
+      q.then(function (r) {
+        note.classList.toggle('hidden', !r.error);
+      }, function () { /* probe failed: leave the note as it is */ });
+    } catch (e) { /* same */ }
+  }
+  function probeColumns() {
+    probeColumn('focal', 'focal-paste-note');
+    probeColumn('hidden', 'hidden-paste-note');
+  }
   // Same idea for the hidden flag (the add-hidden-menu paste).
   function hiddenSupported() {
     return (window._liveItems || []).some(function (i) { return i && ('hidden' in i); });
@@ -547,9 +641,9 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tab-btn[data-tab]'), function (b) {
       b.classList.toggle('on', b.getAttribute('data-tab') === name);
     });
-    // Landing on Reviews or the Drop list opens its section -
-    // there is nothing else on those tabs to look at.
-    if (name === 'reviews' || name === 'droplist') {
+    // Landing on Reviews, the Drop list or Order taps opens its
+    // section - there is nothing else on those tabs to look at.
+    if (name === 'reviews' || name === 'droplist' || name === 'orders') {
       var sec = document.querySelector('.admin-sec[data-sec="' + name + '"]');
       if (sec) setSecOpen(sec, true);
     }
@@ -583,6 +677,7 @@
     loadCats().then(loadItems);
     loadSettings(); loadReviews(); loadFaqs(); loadDroplist();
     loadAppCats().then(loadAppItems); loadAppSettings();
+    loadOrders(); probeColumns();
     renderDraftBar();
   }
 
@@ -917,20 +1012,20 @@
         (i.sold_out ? '<span class="pcard-tag">Sold out</span>' : '') +
         (i.hidden ? '<span class="pcard-tag tag-hidden">Hidden</span>' : '') +
         '</div>' +
+        '<div class="pcard-main">' +
         '<div class="pcard-info"><strong class="pcard-name">' + esc(i.name) + '</strong>' +
         '<span class="pcard-price">' + esc(i.price || '') + '</span>' +
         '<span class="note">' + meta + '</span></div>' +
-        '<div class="pcard-actions">' +
-        '<button type="button" class="btn btn-small" data-edit="' + i.id + '">Edit</button>' +
-        '<button type="button" class="btn btn-small btn-danger" data-del="' + i.id + '">Delete</button>' +
-        '<span class="pcard-moves">' +
-        '<button type="button" class="move-btn" data-move-up="' + i.id + '"' + (vi === 0 ? ' disabled' : '') + ' aria-label="Move up">&uarr;</button>' +
-        '<button type="button" class="move-btn" data-move-down="' + i.id + '"' + (vi === vis.length - 1 ? ' disabled' : '') + ' aria-label="Move down">&darr;</button>' +
-        '</span></div>' +
-        '<div class="pcard-quick">' +
-        '<button type="button" class="qbtn' + (i.sold_out ? ' on' : '') + '" data-sold-toggle="' + i.id + '">Sold out</button>' +
-        '<button type="button" class="qbtn' + (i.hidden ? ' on' : '') + '" data-hide-toggle="' + i.id + '">Hidden</button>' +
-        '<button type="button" class="qbtn" data-dup="' + i.id + '">Duplicate</button>' +
+        '<button type="button" class="pcard-menubtn" data-menu-btn="' + i.id + '" aria-label="More actions for ' + esc(i.name) + '" aria-haspopup="true" aria-expanded="false">&#8226;&#8226;&#8226;</button>' +
+        '<div class="pcard-menu" role="menu">' +
+        '<button type="button" class="mbtn" data-edit="' + i.id + '">Edit</button>' +
+        '<button type="button" class="mbtn" data-sold-toggle="' + i.id + '">Sold out: ' + (i.sold_out ? 'On' : 'Off') + '</button>' +
+        '<button type="button" class="mbtn" data-hide-toggle="' + i.id + '">Hidden: ' + (i.hidden ? 'On' : 'Off') + '</button>' +
+        '<button type="button" class="mbtn" data-dup="' + i.id + '">Duplicate</button>' +
+        '<button type="button" class="mbtn" data-move-up="' + i.id + '"' + (vi === 0 ? ' disabled' : '') + '>Move up</button>' +
+        '<button type="button" class="mbtn" data-move-down="' + i.id + '"' + (vi === vis.length - 1 ? ' disabled' : '') + '>Move down</button>' +
+        '<button type="button" class="mbtn mbtn-danger" data-del="' + i.id + '">Delete</button>' +
+        '</div>' +
         '</div></div>';
     }).join('') || ('<p class="note">' + (all.length
       ? (itemSearch
@@ -1123,9 +1218,38 @@
     renderDraftBar();
     say('"' + label + '" is in your draft to be deleted — Publish to make it final, Discard to keep it.');
   }
+  // Card action menus: one open at a time; a tap anywhere else
+  // on the page closes them. The actions themselves keep the
+  // exact same data-* attributes (and draft staging) as the old
+  // on-card buttons - they just live in the popover now.
+  function closeCardMenus() {
+    Array.prototype.forEach.call(document.querySelectorAll('.pcard-menu.open'), function (m) {
+      m.classList.remove('open');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-menu-btn][aria-expanded="true"]'), function (b) {
+      b.setAttribute('aria-expanded', 'false');
+    });
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    if (e.target.closest('[data-menu-btn]') || e.target.closest('.pcard-menu')) return;
+    closeCardMenus();
+  });
   document.getElementById('items-list').addEventListener('click', function (e) {
     if (!e.target.closest) return;
     if (e.target.closest('.drag-handle')) return; // the handle drags; it never edits
+    var menuBtn = e.target.closest('[data-menu-btn]');
+    if (menuBtn) {
+      var mCard = menuBtn.closest('.pcard');
+      var mMenu = mCard ? mCard.querySelector('.pcard-menu') : null;
+      var willOpen = !!(mMenu && !mMenu.classList.contains('open'));
+      closeCardMenus();
+      if (mMenu && willOpen) {
+        mMenu.classList.add('open');
+        menuBtn.setAttribute('aria-expanded', 'true');
+      }
+      return;
+    }
     var mvUp = e.target.closest('[data-move-up]');
     if (mvUp) { moveItem(mvUp.getAttribute('data-move-up'), -1); return; }
     var mvDn = e.target.closest('[data-move-down]');
@@ -1246,6 +1370,48 @@
     db.from('droplist').delete().eq('id', del).then(function (r) {
       if (r.error) say('Remove failed: ' + r.error.message);
       else { say('Removed from the drop list.'); loadDroplist(); }
+    });
+  });
+
+  // ---------- order taps ----------
+  // The menu site logs a row into order_events every time a
+  // customer taps Quick Order, one of the prewritten text buttons,
+  // or the appointment submit. A tap is not proof the message was
+  // sent - it proves the pipe was opened with the order ready.
+  // The badge on the Orders tab counts the unseen ones; this list
+  // is refreshed by loadAll (and therefore by pull-to-refresh).
+  function setOrdersBadge(n) {
+    var b = document.getElementById('orders-badge');
+    if (!b) return;
+    b.textContent = n;
+    b.classList.toggle('hidden', !n);
+  }
+  function channelLabel(c) {
+    return { text: 'Text', dm: 'DM', appointment: 'Appointment' }[c] || (c || 'Order');
+  }
+  function loadOrders() {
+    db.from('order_events').select('*').order('created_at', { ascending: false }).then(function (r) {
+      var list = document.getElementById('orders-list');
+      if (r.error) {
+        setOrdersBadge(0);
+        if (list) list.innerHTML = '<p class="note">Order taps are not switched on yet: run the order-events paste once (SQL Editor — paste order-events.txt and tap Run), then taps land here on their own.</p>';
+        return;
+      }
+      var rows = r.data || [];
+      setOrdersBadge(rows.filter(function (e) { return !e.seen; }).length);
+      if (!list) return;
+      list.innerHTML = rows.slice(0, 50).map(function (e) {
+        return '<div class="row-item order-row' + (e.seen ? '' : ' unseen') + '"><span><strong>' +
+          esc(channelLabel(e.channel)) + '</strong> — ' + esc(new Date(e.created_at).toLocaleString()) +
+          (e.seen ? '' : ' · <span class="order-new">NEW</span>') +
+          '<br>' + esc(e.summary || '').replace(/\n/g, '<br>') + '</span></div>';
+      }).join('') || '<p class="note">No order taps yet. When a customer taps Quick Order, a text button or the appointment button on the site, it lands here.</p>';
+    });
+  }
+  document.getElementById('orders-seen-btn').addEventListener('click', function () {
+    db.from('order_events').update({ seen: true }).eq('seen', false).then(function (r) {
+      if (r.error) { say('Could not mark order taps seen: ' + r.error.message); return; }
+      loadOrders();
     });
   });
 

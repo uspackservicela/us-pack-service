@@ -13,8 +13,8 @@
 <meta name="apple-mobile-web-app-title" content="USPS Admin">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="admin.css?v=1">
+<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="admin.css?v=5">
 </head>
 <body style="padding-bottom:0">
 <div class="admin-wrap">
@@ -52,6 +52,7 @@
       <button type="button" class="tab-btn on" data-tab="items">Items</button>
       <button type="button" class="tab-btn" data-tab="reviews">Reviews</button>
       <button type="button" class="tab-btn" data-tab="droplist">Drop list</button>
+      <button type="button" class="tab-btn" data-tab="orders">Orders <span id="orders-badge" class="tab-badge hidden">0</span></button>
       <button type="button" class="tab-btn" data-tab="site">Site</button>
       <button type="button" class="tab-btn" data-tab="apparel">Apparel</button>
     </div>
@@ -64,7 +65,7 @@
       </div>
       <input id="items-search" type="search" placeholder="Search items by name" autocomplete="off">
       <div class="chip-row" id="items-filter"></div>
-      <p class="note">Tap a photo to edit the item. Drag the &#10495; handle on a card — or tap &uarr; &darr; — to change the order. Every change stages into your draft, and goes live when you publish.</p>
+      <p class="note">Tap a photo to edit the item. Drag the &#10495; handle on a card to change the order — or open the &#8226;&#8226;&#8226; menu on a card for sold out, hidden, duplicate, move and delete. Every change stages into your draft, and goes live when you publish.</p>
       <div id="items-list" class="items-grid"><p class="note">Loading...</p></div>
     </div>
 
@@ -100,6 +101,20 @@
     <div class="panel">
       <p class="note">People who joined "Get Drops First" on the site. These contacts are yours — they live in your database, not on the site.</p>
       <div id="droplist-list"><p class="note">Loading...</p></div>
+    </div>
+    </div>
+    </div>
+    </div>
+
+    <!-- ============ ORDER TAPS ============ -->
+    <div data-tab-panel="orders" class="hidden">
+    <div class="admin-sec" data-sec="orders">
+    <h2 class="sec-toggle" tabindex="0" role="button" aria-expanded="false">🧾 ORDER TAPS</h2>
+    <div class="sec-body">
+    <div class="panel">
+      <p class="note">A tap means the customer opened the text/DM with the order ready — match it against your inbox.</p>
+      <p><button type="button" class="btn btn-small" id="orders-seen-btn">MARK ALL SEEN</button></p>
+      <div id="orders-list"><p class="note">Loading...</p></div>
     </div>
     </div>
     </div>
@@ -258,6 +273,7 @@
           <input type="range" id="focal-y" min="0" max="100" value="50">
           <button type="button" class="btn btn-small btn-ghost" id="focal-reset" style="margin-top:8px">Reset — automatic center</button>
           <p class="note" id="focal-state"></p>
+          <p class="note hidden" id="focal-paste-note">Photo centers need the one-time add-focal-menu paste (SQL Editor — paste add-focal-menu.txt and tap Run). Until it is run, Publish will stop and remind you if a center is set by hand.</p>
         </div>
         <p class="note" id="focal-nophoto">Add a photo above and you can set where it centers.</p>
       </div>
@@ -273,7 +289,7 @@
         <label class="check"><input type="checkbox" id="item-favorite"> Favorite</label>
         <label class="check"><input type="checkbox" id="item-sold"> Sold out</label>
         <label class="check"><input type="checkbox" id="item-hidden"> Hidden — keep it in the admin, off the menu</label>
-        <p class="note">Hiding needs the one-time add-hidden-menu paste (SQL Editor — paste add-hidden-menu.txt and tap Run). Until it is run, Publish will stop and remind you if an item is set to hidden.</p>
+        <p class="note hidden" id="hidden-paste-note">Hiding needs the one-time add-hidden-menu paste (SQL Editor — paste add-hidden-menu.txt and tap Run). Until it is run, Publish will stop and remind you if an item is set to hidden.</p>
       </div>
       <button class="btn" id="item-save" style="margin-top:14px">Save item to draft</button>
       <p id="item-save-msg" class="save-msg" role="status"></p>
@@ -284,6 +300,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
-<script src="admin.js?v=2"></script>
+<script src="admin.js?v=5"></script>
 </body>
 </html>

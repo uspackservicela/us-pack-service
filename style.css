@@ -41,6 +41,29 @@
 [data-theme="light"] .brand-logo{padding:3px; border-radius:10px}
 [data-theme="light"] .gate-logo{padding:14px 18px; border-radius:24px}
 [data-theme="light"] .foot-logo{padding:6px; border-radius:14px}
+/* DARK-MODE LOGO MELT - the logo file carries a solid black canvas
+   behind the badge. On the near-black header bar that canvas happens
+   to match, but the footer sits on the page's #0a0a0a and the gates
+   on a warm radial gradient, so the canvas showed as a dark
+   rectangular patch around the footer + gate logos. In dark mode
+   only, mix-blend-mode:lighten drops the canvas exactly: pure black
+   is darker than every dark-theme surface, so each canvas pixel
+   resolves to the surface behind it while every (lighter) art pixel
+   renders as-is - no feather eating the art's edges, no file change.
+   Light mode keeps the plaque above and must NOT blend (lighten on
+   cream would ghost the art), so this is scoped to not-light. */
+:root:not([data-theme="light"]) .brand-logo,
+:root:not([data-theme="light"]) .gate-logo,
+:root:not([data-theme="light"]) .foot-logo{
+  mix-blend-mode:lighten;
+}
+/* Header rider: the sticky bar is translucent + backdrop-blurred, and
+   a blending element cannot see through that blur - over a bright
+   banner mid-scroll the logo's melted canvas (solid bar color) could
+   still sit a shade off the tinted bar around it. Bumping the dark
+   bar from .92 to .97 opacity closes that last step; at rest the
+   bar looks identical. Dark only - the light bar is untouched. */
+:root:not([data-theme="light"]) .topbar{background:rgba(10,10,10,.97)}
 *{box-sizing:border-box; margin:0; padding:0}
 body{background:var(--bg); color:var(--text); font-family:'Inter',system-ui,sans-serif; -webkit-font-smoothing:antialiased; padding-bottom:86px}
 .hidden{display:none !important}

@@ -1424,7 +1424,14 @@
     var hideT = e.target.closest('[data-hide-toggle]');
     if (hideT) { stageFlag(hideT.getAttribute('data-hide-toggle'), 'hidden'); return; }
     var favT = e.target.closest('[data-fav-toggle]');
-    if (favT) { stageFlag(favT.getAttribute('data-fav-toggle'), 'is_favorite'); return; }
+    if (favT) {
+      // The star sits inside the photo's edit target: one tap
+      // stages the flag, and the tap must never fall through to
+      // the card's edit handler.
+      e.stopPropagation();
+      stageFlag(favT.getAttribute('data-fav-toggle'), 'is_favorite');
+      return;
+    }
     var dup = e.target.closest('[data-dup]');
     if (dup) { duplicateItem(dup.getAttribute('data-dup')); return; }
     var del = e.target.closest('[data-del]');

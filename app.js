@@ -589,6 +589,8 @@
     // top of the card with the first photo showing.
     var mcard = document.querySelector('#modal .modal-card');
     if (mcard) mcard.scrollTop = 0;
+    var mbody = document.querySelector('#modal .modal-body');
+    if (mbody) mbody.scrollTop = 0;
   }
   document.addEventListener('click', function (e) {
     var c = e.target.closest('[data-item]');

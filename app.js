@@ -999,6 +999,25 @@
     }
   });
 
+  // ---------- mystery pack featured tile ----------
+  // A single featured tile staged at the top of the category grid
+  // for the owner's MYSTERY PACK item. It renders only while an
+  // item with that exact name exists in the live feed (hidden
+  // items are already filtered out of ITEMS); until then the grid
+  // is exactly the categories, nothing else. Tapping it opens that
+  // item's page, like any other card.
+  function mysteryItem() {
+    return ITEMS.filter(function (i) {
+      return String(i.name || '').trim().toUpperCase() === 'MYSTERY PACK';
+    })[0] || null;
+  }
+  function mysteryTileHtml() {
+    if (!mysteryItem()) return '';
+    return '<button class="cat-tile mystery-tile" data-mystery="1">' +
+      '<img src="mystery-pack-2x.webp" alt="">' +
+      '<strong>MYSTERY PACK</strong></button>';
+  }
+
   // ---------- load data ----------
   if (!db) {
     // No usable config. On a real host the tripwire above has
@@ -1049,14 +1068,18 @@
       document.getElementById('stats-wrap').classList.remove('hidden');
     }
 
-    // category tiles with counts
-    document.getElementById('cat-tiles').innerHTML = CATS.map(function (c) {
+    // category tiles with counts (the mystery tile stages first)
+    var tilesHtml = mysteryTileHtml() + CATS.map(function (c) {
       var n = ITEMS.filter(function (i) { return i.category_id === c.id; }).length;
       return '<button class="cat-tile" data-cat="' + c.id + '"><span class="cat-emoji">' +
         esc(c.emoji || '📦') + '</span><strong>' + esc(c.name).toUpperCase() + '</strong>' +
         '<span class="note">' + n + (n === 1 ? ' item' : ' items') + ' →</span></button>';
-    }).join('') || '<p class="empty">Menu is being stocked — check back soon. 🏄‍♂️</p>';
+    }).join('');
+    document.getElementById('cat-tiles').innerHTML = tilesHtml ||
+      '<p class="empty">Menu is being stocked — check back soon. 🏄‍♂️</p>';
     document.getElementById('cat-tiles').addEventListener('click', function (e) {
+      var mt = e.target.closest('[data-mystery]');
+      if (mt) { var mi = mysteryItem(); if (mi) openModal(mi); return; }
       var t = e.target.closest('[data-cat]'); if (!t) return;
       var cat = CATS.filter(function (c) { return c.id === t.getAttribute('data-cat'); })[0];
       var mine = ITEMS.filter(function (i) { return i.category_id === cat.id; });
